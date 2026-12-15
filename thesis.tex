@@ -1,0 +1,192 @@
+% vim: tw=70 cc=71 spelllang=sk spell
+
+\documentclass[11pt, a4paper, oneside, openany]{book}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[english, slovak]{babel}
+\addto\captionsslovak{\renewcommand{\appendixname}{Príloha}}
+
+\usepackage[usenames,dvipsnames]{xcolor}
+\usepackage{pifont}
+\DeclareUnicodeCharacter{2665}{\textcolor{red}{\ding{170}}} % ♥
+\usepackage{listings}
+\usepackage{lmodern}
+\usepackage[final,babel,nopatch=item]{microtype}
+\usepackage{enumitem}
+\usepackage{todonotes}
+\usepackage[edges]{forest}
+\usepackage{tikz}
+\usetikzlibrary{babel, arrows.meta, fit, backgrounds}
+\usepackage{setspace}
+\usepackage{graphicx}
+\usepackage{amssymb,amsmath}
+\usepackage{mathtools}
+\usepackage{float}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage[pass]{geometry}
+\usepackage{ifdraft}
+\usepackage{csquotes}
+
+\usepackage[ unicode=true,
+             plainpages=false,
+             pdfpagelabels,
+             draft=false,
+             hyperfootnotes=false,
+             colorlinks=true,
+             linkcolor={Sepia},
+             citecolor={PineGreen},
+             urlcolor={MidnightBlue},
+           ]{hyperref}
+
+\hypersetup{
+    pdfauthor={Peter Rakšány},
+    pdftitle={Interpreter pre výuku zjednodušeného jazyka C},
+    pdfsubject={Bakalárska práca}
+}
+
+\usepackage[backend=biber,
+            sortlocale=sk_SK,
+            bibencoding=UTF8,
+            maxnames=100
+           ]{biblatex}
+\addbibresource{bibliography.bib}
+
+\definecolor{ctpLatteBase}{HTML}{EFF1F5}      % Background (optional)
+\definecolor{ctpLatteMantle}{HTML}{E6E9EF}    % Subtle pill background
+\definecolor{ctpLatteText}{HTML}{4C4F69}      % Identifiers / default text
+\definecolor{ctpLatteOverlay2}{HTML}{7C7F93}  % Comments
+\definecolor{ctpLatteMauve}{HTML}{8839EF}     % Keywords (if, return, while, for)
+\definecolor{ctpLatteBlue}{HTML}{1E66F5}      % Functions / standard library
+\definecolor{ctpLatteYellow}{HTML}{DF8E1D}    % Types (int, char, void, size_t)
+\definecolor{ctpLatteGreen}{HTML}{40A02B}     % Strings & chars
+\definecolor{ctpLattePeach}{HTML}{FE640B}     % Numbers & constants
+\definecolor{ctpLatteSky}{HTML}{04A5E5}       % Operators (+, -, *, /, ==, &)
+\definecolor{ctpLattePink}{HTML}{EA76CB}      % Preprocessor (#include, #define)
+
+\lstdefinestyle{catppuccin-latte-c}{
+    language=C,
+    basicstyle=\ttfamily\color{ctpLatteText},
+    keywordstyle=\color{ctpLatteMauve}\bfseries,
+    keywordstyle=[2]\color{ctpLatteYellow}\bfseries,
+    % language=C knows only ANSI C keywords, add the newer ones (C23)
+    % and the built-in assert statement of tiny
+    morekeywords={alignas, alignof, constexpr, false, inline, nullptr,
+    restrict, static_assert, thread_local, true, typeof, typeof_unqual,
+    _Alignas, _Alignof, _Atomic, _Generic, _Noreturn, _Static_assert,
+    _Thread_local, assert},
+    % Types are in class 1 of language=C, which would win over class 2
+    deletekeywords={int, char, float, double, void, long, short,
+    unsigned, signed},
+    morekeywords=[2]{int, char, float, double, void, long, short,
+    unsigned, signed, bool, _Bool, _BitInt, _Complex, _Imaginary},
+    commentstyle=\color{ctpLatteOverlay2}\itshape,
+    stringstyle=\color{ctpLatteGreen},
+    numberstyle=\color{ctpLattePeach},
+    columns=flexible,
+    keepspaces=true,
+    showstringspaces=false,
+    literate=
+        {0}{{{\color{ctpLattePeach}0}}}1
+        {1}{{{\color{ctpLattePeach}1}}}1
+        {2}{{{\color{ctpLattePeach}2}}}1
+        {3}{{{\color{ctpLattePeach}3}}}1
+        {4}{{{\color{ctpLattePeach}4}}}1
+        {5}{{{\color{ctpLattePeach}5}}}1
+        {6}{{{\color{ctpLattePeach}6}}}1
+        {7}{{{\color{ctpLattePeach}7}}}1
+        {8}{{{\color{ctpLattePeach}8}}}1
+        {9}{{{\color{ctpLattePeach}9}}}1
+        {+}{{{\color{ctpLatteSky}+}}}1
+        {-}{{{\color{ctpLatteSky}-}}}1
+        {*}{{{\color{ctpLatteSky}*}}}1
+        {/}{{{\color{ctpLatteSky}/}}}1
+        {=}{{{\color{ctpLatteSky}=}}}1
+        {<}{{{\color{ctpLatteSky}<}}}1
+        {>}{{{\color{ctpLatteSky}>}}}1
+        {\&}{{{\color{ctpLatteSky}\&}}}1
+        {|}{{{\color{ctpLatteSky}|}}}1
+        {!}{{{\color{ctpLatteSky}!}}}1
+        {?}{{{\color{ctpLatteSky}?}}}1
+        {:}{{{\color{ctpLatteSky}:}}}1
+}
+
+% Inline C command (use delimiters like \ccode|2 * 3 + 4|)
+\newcommand{\ccode}{\lstinline[style=catppuccin-latte-c]}
+
+% A C program with line numbers, unbroken across pages
+\lstdefinestyle{program}{
+    style=catppuccin-latte-c,
+    xleftmargin=2em,
+    numbers=left,
+    numberstyle=\footnotesize\color{ctpLatteOverlay2},
+}
+\lstnewenvironment{program}
+    {\trivlist\item\relax\minipage{\linewidth}%
+     \lstset{style=program, aboveskip=0pt, belowskip=0pt}}
+    {\endminipage\endtrivlist}
+
+\setlength{\tabcolsep}{6pt}
+\widowpenalty=10000
+\clubpenalty=10000
+
+% Lists without extra vertical space between items and around the list
+\setlist{nosep}
+
+% Space between an outermost list and the text after it. It is added once
+% the list has ended (code inside the list displaces the bullet of an empty
+% last \item) and merges with the space above a heading.
+\makeatletter
+\newcommand{\spaceafterlist}{\ifnum\@listdepth=0 \addvspace{\medskipamount}\fi}
+\makeatother
+\AddToHook{env/itemize/after}{\spaceafterlist}
+\AddToHook{env/enumerate/after}{\spaceafterlist}
+\AddToHook{env/description/after}{\spaceafterlist}
+
+\newcommand{\myref}[2]{\hyperref[#2]{#1~\ref*{#2}}}
+
+% File or directory inside the attached archive, e.g. \archfile{tiny/src/nodes.py}
+% The icon links to the chapter describing the archive, it is black instead
+% of the colour of links.
+\usepackage{fontawesome5}
+\newcommand{\archfile}[1]{%
+    \hyperref[ch:archive]{\textcolor{black}{\faFileArchive[regular]}}%
+    \nobreak\hspace{0.3em}\texttt{#1}}
+
+% % % % % % % % % % % % % % % % % % % % % % % % % % % % % % % % % % % % % % % %
+
+\begin{document}
+\frontmatter
+\input{titlepage}
+\input{frontmatter}
+
+\setcounter{tocdepth}{2}
+\tableofcontents
+\pagestyle{plain}
+
+\mainmatter
+
+\input{chapters/intro}
+\input{chapters/lang}
+\input{chapters/architec}
+\input{chapters/impl}
+
+\input{chapters/res}
+\input{chapters/concl}
+
+\appendix
+\input{chapters/archive}
+\input{chapters/usage}
+
+\backmatter
+\chapter{Literatúra}
+
+\begingroup
+\raggedright
+\printbibliography[heading=none]
+\endgroup
+
+\ifoptiondraft{\listoftodos}
+
+\end{document}

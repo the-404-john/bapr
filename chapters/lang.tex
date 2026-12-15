@@ -1,0 +1,284 @@
+% vim: spell spelllang=sk
+\chapter{Jazyk}
+Táto kapitola opisuje:
+\begin{itemize}
+    \item definície základných konštrukcií jazyka~C a
+    \item obmedzenia podporovanej podmnožiny jazyka~C
+        v~implementovanom interprete.
+\end{itemize}
+
+\section{Terminológia}
+\subsection{Základné pojmy}
+\subsubsection{Konštrukcia}
+Konštrukcia je termín na~označenie ľubovoľného syntaktického alebo
+sémantického stavebného bloku jazyka, ktorý má gramatické pravidlá
+a~definované správanie.
+
+\subsubsection{Tok riadenia}
+Tok riadenia je poradie, v~akom sa jednotlivé konštrukcie vykonávajú
+pri~výpočte programu.
+
+\subsubsection{Operácia}
+Operácia je funkcia, ktorá priraďuje platnej postupnosti operandov
+(spĺňajúcej podmienky danej operácie) výslednú hodnotu. Príkladmi
+operácií sú:
+\begin{itemize}
+    \item unárne:   \ccode|++|, \ccode|*|,
+    \item binárne:  \ccode|+|,  \ccode|*|,
+    \item ternárne: \ccode|?:|.
+\end{itemize}
+
+\subsection{Typy, hodnoty a~objekty}
+\subsubsection{Typ}
+Typ definuje rozsah domény prvkov, ako aj množinu povolených operácií
+nad~danou doménou. Príkladmi typov sú:
+\begin{itemize}
+    \item skalárne:   \ccode|signed int|,                  \ccode|void *|,
+    \item neskalárne: \ccode|struct Point { int x, y; }|,  \ccode|int[3]|.
+\end{itemize}
+
+\subsubsection{Hodnota}
+Podľa štandardu jazyka~C~\cite{iso:c23} je hodnota presný význam
+obsahu objektu pri~jeho interpretácii prostredníctvom určitého typu.
+Takáto definícia však vytvára kruhovú závislosť medzi pojmami
+a~zároveň môže čitateľa zvádzať k~predstave, že o~hodnotách má zmysel
+uvažovať len v~rámci objektov, čo vo~všeobecnosti neplatí. Preto je
+vhodnejšie definovať hodnotu ako prvok sémantickej domény určenej
+príslušným typom.
+Príkladmi hodnôt sú:
+\begin{itemize}
+    \item celé čísla:      \ccode|7|,
+    \item štruktúry:       \ccode|(struct Point){ .x = 0, .y = 1 }|,
+    \item polia:           \ccode|(int[]){ 1, 2, 3 }|.
+\end{itemize}
+
+\subsubsection{Objekt}
+Objekt predstavuje vyhradenú oblasť pamäte, ktorej obsah môže
+reprezentovať hodnotu. Na~rozdiel od~hodnoty má každý objekt
+identitu. Príkladmi objektov sú:
+\begin{itemize}
+    \item skalárne:  \ccode|int x = 7;|,
+    \item štruktúry: \ccode|struct Point p = { .x = 0, .y = 1 };|,
+    \item polia:     \ccode|int arr[] = { 1, 2, 3 };|.
+\end{itemize}
+
+\subsection{Výrazy a~konverzie}
+\subsubsection{Výraz}
+Výraz je syntaktická konštrukcia opisujúca sekvenciu operátorov
+a~operandov, ktorá určuje výpočet hodnoty, označenie objektu,
+označenie funkcie alebo vyvolanie vedľajšieho efektu (prípadne ich
+kombináciu). Príkladmi výrazov sú:
+\begin{itemize}
+    \item výpočet hodnoty:   \ccode|2 * 3 + 4|, \ccode|x + 7|,
+    \item označenie objektu: \ccode|x|,         \ccode|arr[i]|,
+    \item označenie funkcie: \ccode|printf|,    \ccode|(*fp)()|,
+    \item vedľajší efekt:    \ccode|x = 7|,     \ccode|x++|.
+\end{itemize}
+
+\subsubsection{L-hodnota}
+L-hodnota je výraz, ktorý označuje objekt, teda výraz odkazujúci
+na~vyhradenú oblasť pamäte. Označenie tohto druhu výrazov pochádza
+z~anglického slova \uv{left}, pretože l-hodnoty sa typicky vyskytujú
+na~ľavej strane operácií priradenia.
+
+\subsubsection{R-hodnota}
+R-hodnota je výraz, ktorý označuje len samotnú hodnotu, a~nie priamo
+objekt. Označenie tohto druhu výrazov pochádza z~anglického slova
+\uv{right}, pretože r-hodnoty sa typicky vyskytujú na~pravej strane
+operácií priradenia.
+
+\subsubsection{Konverzie}
+Výraz (s~výnimkou výrazov typu \ccode|void|) možno z~pohľadu
+vyhodnocovania chápať buď ako l-hodnotu, alebo ako r-hodnotu.
+Napríklad pri~výraze \ccode|x = 7| operand \ccode|x| vyjadruje
+l-hodnotu (objekt), zatiaľ čo operand \ccode|7| vyjadruje r-hodnotu
+(samotnú hodnotu).
+
+Môže však nastať situácia, keď je potrebné previesť l-hodnotu
+na~r-hodnotu. Napríklad pri~výraze \ccode|x = y| oba operandy
+\ccode|x| aj \ccode|y| vyjadrujú l-hodnotu, no na~pravej strane
+priradenia prebehne konverzia z~l-hodnoty na~r-hodnotu a~získa sa
+iba samotná hodnota objektu \ccode|y|.
+
+Opačný prechod~-- získanie l-hodnoty z~r-hodnoty~-- nenastáva
+konverziou, ale vyhodnotením operácie, napríklad dereferencie
+ukazovateľa. Pri~výraze \ccode|*(ptr + 1) = 7| samotný súčet
+nad~ukazovateľom \ccode|ptr| zodpovedá r-hodnote, no operátor
+dereferencie \ccode|*| vytvorí z~\ccode|(ptr + 1)| l-hodnotu
+označujúcu objekt, do~ktorého sa následne zapíše hodnota \ccode|7|.
+
+\subsection{Deklarácie, príkazy a~nedefinované správanie}
+\subsubsection{Deklarácia}
+Deklarácia je syntaktická konštrukcia, ktorá špecifikuje interpretáciu
+identifikátora. Deklarácie určujú, ktoré identifikátory existujú, aké
+majú typy, kvalifikátory alebo životnosť a~zároveň či sú súvisiace
+identifikátory plne definované. Príkladmi deklarácií sú:
+\begin{itemize}
+    \item pre premenné: \ccode|int x;|,      \ccode|int x = 7;|,
+    \item pre funkcie:  \ccode|void foo();|, \ccode|void foo() {}|,
+    \item pre typy:     \ccode|struct Bar;|, \ccode|struct Bar { int x; };|.
+\end{itemize}
+
+\subsubsection{Príkaz}
+Príkaz je syntaktická konštrukcia opisujúca jeden krok výpočtu
+programu. Na~rozdiel od~výrazu nemá príkaz typ ani hodnotu, ale môže
+vyhodnocovať výrazy, meniť tok riadenia programu a~prípadne
+zoskupovať iné príkazy a~deklarácie. Príkladmi príkazov sú:
+\begin{itemize}
+    \item vyhodnotenie výrazu:               \ccode|x = 7;|,
+    \item zmena toku riadenia:               \ccode|return x;|,
+    \item zoskupenie príkazov a~deklarácií:  \ccode|{ int x = 7; x += 7; }|.
+\end{itemize}
+
+\subsubsection{Nedefinované správanie}
+Nedefinované správanie je chyba programu, pri~ktorej štandard
+jazyka~C~\cite{iso:c23} nestanovuje žiadne pravidlá pre priebeh jeho
+výpočtu. Nastáva pri~použití neprenosnej alebo chybnej konštrukcie
+jazyka, chybných dát alebo neurčitej hodnoty, na~ktoré štandard
+jazyka~C nekladie žiadne požiadavky. Príkladmi nedefinovaného
+správania sú:
+\begin{itemize}
+    \item delenie nulou,
+    \item indexovanie mimo hraníc poľa alebo
+    \item dereferencovanie nulového ukazovateľa.
+\end{itemize}
+
+\section{Obmedzenia}
+Aktuálna implementácia interpreta predstavuje funkčný prototyp, ktorý
+podporuje len jazykové konštrukcie vymedzené zbierkou úloh predmetu
+PB111 pre jarný semester 2026~\cite{pb111:2026}.
+
+\subsection{Dôvody obmedzení}
+Predmet PB111 zámerne stanovuje obmedzenia programovacieho jazyka
+primárne zo~vzdelávacích dôvodov. Obmedzenia vymedzujú úroveň
+konceptov, ktoré by mal každý študent predmetu ovládať aspoň v~rámci
+daného výučbového týždňa. Postupom času sa obmedzenia študentom
+uvoľňujú s~predpokladom, že príslušné koncepty už boli prebrané.
+
+Vďaka jednotnému rozsahu povolených konštrukcií je možné na~seminároch
+predmetu PB111 efektívne rozoberať študentské riešenia úloh bez~toho,
+aby začiatočníkov mýlili neprebrané prvky jazyka. Zároveň to bráni
+pokročilejším študentom spoliehať sa na~zložitejšie konštrukcie skôr,
+než pochopia ich správanie, výhody a~nevýhody.
+
+Implementovať podporu pre celý jazyk~C je zároveň príliš náročné
+vzhľadom na~rozsah bakalárskej práce, preto by sa aktuálna
+implementácia mala posudzovať ako prvý krok k~ďalšiemu rozvoju
+projektu \texttt{tiny}.
+
+\subsection{Nepodporované konštrukcie}
+Nasledujúca časť sa zameriava na~konštrukcie, ktoré nie sú
+v~interprete implementované. Nie sú uvedené všetky nepodporované
+konštrukcie, ale len ich vybraná podmnožina pokrývajúca tie
+najdôležitejšie. Podrobnejšie informácie o~presnom rozsahu
+podporovanej podmnožiny jazyka~C sú uvedené v~zbierke úloh predmetu
+PB111 pre jarný semester 2026~\cite{pb111:2026}.
+
+\subsubsection{Preprocesor}
+Jedným z~cieľov práce bolo navrhnúť všetky časti interpreta samostatne
+bez~závislosti od~externých nástrojov či generátorov analyzátorov.
+Každá časť interpreta je preto implementovaná ručne. Preprocesor nie
+je implementovaný, keďže rozsah práce je aj bez~neho značný a~zároveň
+nie je žiaduce spoliehať sa na~externé nástroje. V~budúcnosti môže byť
+preprocesor napísaný ručne a~lepšie prispôsobený potrebám študentov.
+Medzi súvisiace konštrukcie, ktoré nie sú implementované, patria
+napríklad:
+\begin{itemize}
+    \item definovanie makier a
+    \item vkladanie hlavičkových súborov.
+\end{itemize}
+
+\subsubsection{Typy}
+Z~oblasti typového systému jazyka~C aktuálna implementácia
+nepodporuje:
+\begin{itemize}
+    \item typy s~pohyblivou rádovou čiarkou,
+    \item atomické typy a
+    \item únie (\ccode|union|).
+\end{itemize}
+
+\subsubsection{Výrazy}
+Medzi nepodporované konštrukcie súvisiace s~výrazmi patria:
+\begin{itemize}
+    \item konštanty s~pohyblivou rádovou čiarkou,
+    \item ukazovatele na~funkcie,
+    \item znakové konštanty a
+    \item reťazcové konštanty.
+\end{itemize}
+
+\subsubsection{Príkazy}
+Z~príkazov chýba podpora pre:
+\begin{itemize}
+    \item príkazy s~označením, čiže návestia alebo príkazy
+        \ccode|case| a~\ccode|default|,
+    \item skokový príkaz \ccode|goto| a
+    \item výberový príkaz \ccode|switch|.
+\end{itemize}
+
+\subsubsection{Deklarácie}
+Napokon v~rámci deklarácií nie sú implementované najmä:
+\begin{itemize}
+    \item statické tvrdenia (\ccode|static_assert|),
+    \item anonymné štruktúry alebo štruktúry obsahujúce bitové polia,
+    \item vymenované typy s~explicitne určeným podkladovým typom,
+    \item aliasy typov definované kľúčovým slovom \ccode|typedef| a
+    \item dedukované deklarácie definované kľúčovým slovom \ccode|auto|.
+\end{itemize}
+
+\subsection{Podporované konštrukcie}
+Naopak, táto sekcia opisuje vybranú podmnožinu podporovaných
+konštrukcií. Podrobnejšie informácie o~presnom rozsahu podporovanej
+podmnožiny jazyka~C sú opäť uvedené v~zbierke úloh predmetu PB111
+pre jarný semester 2026~\cite{pb111:2026}.
+
+\subsubsection{Typy}
+Z~oblasti typového systému jazyka~C aktuálna implementácia
+podporuje:
+\begin{itemize}
+    \item celočíselné typy,
+    \item pomenované štruktúry,
+    \item enumeračné konštanty,
+    \item funkčné typy,
+    \item polia a
+    \item ukazovatele.
+\end{itemize}
+
+\subsubsection{Výrazy}
+Medzi podporované konštrukcie súvisiace s~výrazmi patria:
+\begin{itemize}
+    \item celočíselné konštanty a~identifikátory premenných,
+    \item aritmetické, relačné, logické a~bitové operácie,
+    \item operácie priradenia,
+    \item volanie funkcie a
+    \item prístup k~objektom alebo členským premenným.
+\end{itemize}
+
+Na~rozdiel od~štandardu jazyka~C~\cite{iso:c23}, interpret
+\texttt{tiny} obsahuje vstavaný výraz \ccode|NULL|. Rovnako ako výraz
+\ccode|nullptr|, výraz \ccode|NULL| predstavuje konštantu nulového
+ukazovateľa konvertibilnú na~ľubovoľný ukazovateľový typ, pričom
+celočíselnú konštantu \ccode|0| interpret ako nulový ukazovateľ
+neakceptuje.
+
+\subsubsection{Príkazy}
+Z~príkazov existuje podpora pre:
+\begin{itemize}
+    \item selekčné príkazy (\ccode|if| a~\ccode|if-else|),
+    \item iteračné príkazy (\ccode|for|, \ccode|while|,
+        \ccode|do-while|) a
+    \item skokové príkazy (\ccode|break|, \ccode|continue|
+        a~\ccode|return|).
+\end{itemize}
+
+Podobne na~rozdiel od~štandardu jazyka~C~\cite{iso:c23}, interpret
+\texttt{tiny} obsahuje vstavaný príkaz tvrdenia \ccode|assert|.
+Príkaz \ccode|assert| prijíma skalárny výraz ako svoj jediný argument,
+a~ak sa tento výraz nevyhodnotí ako pravdivý, príkaz vyvolá chybu.
+
+\subsubsection{Deklarácie}
+Napokon v~rámci deklarácií sú implementované:
+\begin{itemize}
+    \item statické premenné,
+    \item konštantné premenné a
+    \item deklarácie skalárnych premenných, štruktúr, polí a~funkcií.
+\end{itemize}

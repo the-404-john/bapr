@@ -1,0 +1,97 @@
+% vim: spell spelllang=sk
+\section*{Bibliografický záznam}
+\begingroup
+\renewcommand{\arraystretch}{1.5}
+\noindent
+\begin{tabularx}{\linewidth}{@{}lX@{}}
+    \textbf{Autor:}            & Peter Rakšány\newline
+                                 Fakulta informatiky\newline
+                                 Masarykova univerzita\newline
+                                 Katedra počítačových systémov
+                                 a~komunikácií\\
+    \textbf{Názov práce:}      & Interpreter pre výuku zjednodušeného
+                                 jazyka~C\\
+    \textbf{Študijný program:} & Informatika\\
+    \textbf{Vedúci práce:}     & RNDr. Petr Ročkai, Ph.D.\\
+    \textbf{Akademický rok:}   & 2026/2027\\
+    \textbf{Miesto a~rok:}     & Brno, 2026\\
+    \textbf{Kľúčové slová:}    & interpret, programovací jazyk~C,
+                                 detekcia nedefinovaného správania,
+                                 statická analýza, dynamická analýza,
+                                 diferenciálne testovanie,
+                                 výučba programovania\\
+\end{tabularx}
+\endgroup
+\cleardoublepage
+
+\section*{Vyhlásenie}
+Vyhlasujem, že táto práca je mojím pôvodným autorským dielom, ktoré
+som vypracoval samostatne. Všetky zdroje, pramene a~literatúru, ktoré
+som pri~vypracovaní používal alebo z~nich čerpal, v~práci riadne
+citujem s~uvedením úplného odkazu na~príslušný zdroj.
+
+\subsection*{Vyhlásenie o~použití umelej inteligencie}
+Pri~príprave tejto bakalárskej práce som v~súlade s~princípmi
+akademickej integrity využil nástroje umelej inteligencie na~jazykovú
+a~formálnu kontrolu textu práce a~ako asistenciu pri~tvorbe a~kontrole
+zdrojového kódu. Všetky výstupy som dôkladne skontroloval a~preberám
+za~ne plnú zodpovednosť.
+
+\vskip 2cm\noindent
+V~Brne dňa \today \hfill Peter Rakšány
+\cleardoublepage
+
+\section*{Poďakovanie}
+\begin{itemize}[label=♥]
+    \item Mornfallovi, pretože to so~mnou ešte nevzdal.
+    \item Mojej sestre, pretože vždy stála pri~mne aj v~najhorších časoch.
+\end{itemize}
+\medskip
+
+Ďakujem.
+\cleardoublepage
+
+\section*{Zhrnutie}
+Vo~výučbe úvodného kurzu nízkoúrovňového programovania v~jazyku~C chýba
+začínajúcim študentom jednoduchý spôsob, ako si overiť správnosť
+domácich úloh a~efektívne v~nich odhaľovať chyby, keďže produkčné
+diagnostické nástroje často poskytujú začiatočníkom len ťažko
+zrozumiteľné výstupy. Cieľom tejto bakalárskej práce je návrh
+a~implementácia interpreta \texttt{tiny}, ktorý pokrýva podmnožinu
+štandardu jazyka~C23 a~zameriava sa na~detekciu nedefinovaného správania
+a~prehľadnú diagnostiku chýb. Interpret je implementovaný v~jazyku
+Python bez~externých závislostí s~dôrazom na~čitateľnosť implementácie
+pre~študentov. Správnosť a~výkonnosť výsledného nástroja sú overené
+diferenciálnym testovaním voči prekladačom GCC a~Clang so~zapnutými
+sanitizérmi a~nástroju \texttt{tinycc}, ako aj na~referenčných
+riešeniach úloh z~výučby.
+
+\subsection*{Kľúčové slová}
+interpret, programovací jazyk~C, detekcia nedefinovaného správania,
+statická analýza, dynamická analýza, diferenciálne testovanie,
+výučba programovania
+\cleardoublepage
+
+\section*{Abstract}
+\begin{otherlanguage}{english}
+In an introductory low-level programming course in the C language,
+beginner students lack a~simple way to verify the correctness of their
+homework assignments and effectively detect errors in them, as
+production diagnostic tools often provide novices with outputs that are
+difficult to understand. The goal of this bachelor's thesis is the
+design and implementation of \texttt{tiny}, an interpreter covering
+a~subset of the C23 standard with a~focus on detecting undefined
+behavior and providing clear error diagnostics. The interpreter is
+implemented in Python without external dependencies, emphasizing the
+readability of the implementation for students. The correctness and
+performance of the resulting tool are evaluated through differential
+testing against the GCC and Clang compilers with sanitizers enabled
+and the \texttt{tinycc} tool, as well as on reference solutions from
+the course.
+
+\subsection*{Keywords}
+interpreter, C programming language, undefined behavior detection,
+static analysis, dynamic analysis, differential testing, teaching
+programming
+\end{otherlanguage}
+\cleardoublepage

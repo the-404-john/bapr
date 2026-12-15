@@ -1,0 +1,452 @@
+% vim: spell spelllang=sk
+\chapter{Architektúra}
+Táto kapitola opisuje:
+\begin{itemize}
+    \item definície jednotlivých fáz spracovania programu a
+    \item návrhové rozhodnutia pri~tvorbe interpreta.
+\end{itemize}
+
+Projekt \texttt{tiny} je implementovaný ako interpret jazyka~C,
+pretože je na~rozdiel od~prekladača jednoduchší na~implementáciu
+a~umožňuje jednoduchšie ladenie stavu programu~\cite{nystrom:2021}.
+Prekladač navyše vyžaduje generovanie strojových inštrukcií
+špecifických pre cieľovú architektúru, na~ktorej bude program
+spustený, zatiaľ čo interpret dokáže program spúšťať na~ktorejkoľvek
+platforme, na~ktorej je zostavený. Výpočet programu je
+zároveň nezávislý od~architektúry, keďže interpret presne definuje
+veľkosti typov aj správanie jednotlivých operácií. Daňou za~tento
+implementačný prístup je nižšia rýchlosť vykonávania programu
+v~porovnaní s~programami skompilovanými pomocou nástrojov
+GCC~\cite{gcc:manual} alebo Clang~\cite{clang:manual}.
+Pri~študentských domácich úlohách v~rozsahu niekoľkých stoviek
+riadkov kódu však rýchlosť vykonávania nepredstavuje výrazný problém.
+
+\section{Spracovanie programu}
+Vstupom interpreta je zdrojový kód v~podobe sekvencie znakov, ktorý
+špecifikuje zamýšľaný priebeh výpočtu. Aby bolo možné výpočet vykonať,
+interpret postupne transformuje zdrojový kód do~konštrukcií jazyka
+vyjadrujúcich logiku programu. Najprv zo~sekvencie znakov vyčleňuje
+základné jazykové jednotky, z~ktorých ďalej skladá syntaktické
+konštrukcie jazyka, a~pred začiatkom samotného výpočtu overuje ich
+sémantický význam. Prípadne vykonáva úpravy štruktúry na~zefektívnenie
+interpretácie programu. Tieto nadväzujúce kroky predstavujú jednotlivé
+fázy spracovania programu: lexikálnu analýzu, syntaktickú analýzu
+a~statickú analýzu~\cite{aho:2006}. Každá fáza sa vykoná ešte pred
+samotným spustením výpočtu programu a~každá z~nich verifikuje vstup
+interpreta, respektíve výsledok predošlej fázy v~danom poradí.
+
+\subsection{Lexikálny analyzátor}
+Lexikálny analyzátor rozdeľuje zdrojový kód interpretovaného programu
+na~lexikálne celky (ďalej len celky), ktoré identifikujú
+a~kategorizujú označenú sekvenciu znakov zdrojového kódu. Celky tvoria
+základné stavebné bloky pre vyššie konštrukcie jazyka. Každý celok
+reprezentuje kľúčové slovo, interpunkčný znak, identifikátor,
+konštantu alebo komentár, pričom každá z~vymenovaných reprezentácií
+zodpovedá jednej kategórii celku. Lexikálny analyzátor kategorizuje
+sekvencie znakov podľa pravidiel gramatiky jazyka. Pravidlá gramatiky
+zároveň určujú začiatok a~koniec označenej sekvencie, čiže
+identifikujú celok na~základe jeho umiestnenia v~rámci zdrojového
+kódu. Ak sekvencia znakov nezodpovedá pravidlám gramatiky,
+interpretovaný program je zamietnutý ešte pred spustením jeho výpočtu.
+
+Lexikálny analyzátor je implementovaný ako konečný stavový
+automat~\cite{aho:2006}, ktorý zodpovedá za~syntaktickú korektnosť
+celkov, nie však za~ich sémantickú korektnosť. Každý celok si uchováva
+kategóriu a~svoju pozíciu v~rámci zdrojového kódu, napríklad
+na~spresnenie potenciálnych chýb pri~spracovaní programu.
+Na~zjednodušenie implementácie lexikálneho analyzátora je overovanie
+sekvencií pre číselné konštanty ponechané neskorším fázam spracovania
+programu.
+
+\begin{figure}[htbp]
+    \centering
+    \begin{tikzpicture}[
+        % Zdrojový kód
+        src/.style={
+            font=\ttfamily\large, text=#1, inner sep=0pt,
+            text height=1.7ex, text depth=0.4ex,
+        },
+        % Celok
+        tok/.style={
+            draw=#1, fill=ctpLatteMantle, text=#1, thick,
+            font=\ttfamily, rounded corners=3.5mm,
+            minimum width=12mm, minimum height=7mm,
+            text height=1.6ex, text depth=0.4ex,
+        },
+        % Kategória celku
+        cat/.style={
+            font=\small, text=#1, align=center,
+            text width=23mm, anchor=north,
+        },
+        arr/.style={
+            -{Stealth[length=2mm]}, draw=ctpLatteOverlay2, thick,
+            shorten <=3pt, shorten >=2pt,
+        },
+    ]
+        % Zdrojový kód: int x = 0;
+        % (medzery sú uzly so šírkou jedného znaku)
+        \node[src=ctpLatteMauve] (s1) at (0,0) {int};
+        \node[src=., anchor=base west] (g1) at (s1.base east) {\phantom{x}};
+        \node[src=ctpLatteBlue, anchor=base west] (s2) at (g1.base east) {x};
+        \node[src=., anchor=base west] (g2) at (s2.base east) {\phantom{x}};
+        \node[src=ctpLatteSky, anchor=base west] (s3) at (g2.base east) {=};
+        \node[src=., anchor=base west] (g3) at (s3.base east) {\phantom{x}};
+        \node[src=ctpLattePeach, anchor=base west] (s4) at (g3.base east) {0};
+        \node[src=ctpLatteSky, anchor=base west] (s5) at (s4.base east) {;};
+
+        \begin{scope}[on background layer]
+            \node[
+                fit=(s1)(s5), draw=ctpLatteOverlay2, fill=ctpLatteBase,
+                rounded corners=2pt, inner xsep=10pt, inner ysep=7pt,
+            ] (code) {};
+        \end{scope}
+
+        % Celky
+        \foreach \i/\tok/\col/\cat [count=\n from -2] in {
+            1/int/ctpLatteMauve/kľúčové slovo,
+            2/x/ctpLatteBlue/identifikátor,
+            3/=/ctpLatteSky/interpunkčný znak,
+            4/0/ctpLattePeach/konštanta,
+            5/;/ctpLatteSky/interpunkčný znak%
+        }{
+            \node[tok=\col] (t\i)
+                at ([xshift=\n*24mm, yshift=-24mm]code.center) {\tok};
+            \node[cat=\col] at ([yshift=-2mm]t\i.south) {\cat};
+            \draw[arr] (s\i.south) to[out=-90, in=90] (t\i.north);
+        }
+    \end{tikzpicture}
+    \caption{Rozdelenie zdrojového kódu \ccode|int x = 0;| na~celky
+             lexikálnym analyzátorom.}
+    \label{fig:lexer-tokens}
+\end{figure}
+
+\subsection{Abstraktný syntaktický strom}
+Abstraktný syntaktický strom (ďalej len AST) je forma hierarchickej
+reprezentácie programu, kde každý uzol stromu predstavuje špecifickú
+konštrukciu jazyka nachádzajúcu sa v~programe. Uzly stromu sú tvorené
+buď z~celkov lexikálneho analyzátora, alebo z~už vytvorených uzlov.
+Hlavným cieľom tejto abstrakcie programu je oddeliť nadbytočné
+syntaktické prvky od~hlavnej logiky programu a~previesť program
+do~vhodnej podoby na~efektívne prechádzanie a~ďalšie spracovanie.
+
+Všetky uzly stromu patria do~jednej z~piatich kategórií konštrukcií:
+typov, výrazov, príkazov, deklarácií alebo inicializácií, pričom
+konkrétnu konštrukciu určuje samotný typ uzla. Uzly si uchovávajú
+svojich potomkov, prípadne spracované atribúty danej konštrukcie,
+a~väčšina z~nich aj príslušný lexikálny celok určujúci pozíciu
+konštrukcie v~zdrojovom kóde pre potreby chybových hlásení a~výpisu
+výpočtu.
+
+Inicializačné konštrukcie sú oddelené od~kategórie výrazov práve pre
+ich špecifické vlastnosti a~odlišnosť kontextu, v~ktorom sa môžu
+nachádzať. Objavujú sa výhradne pri~deklaráciách premenných alebo
+v~zložených literáloch (angl.~\emph{compound literals}) a~na~rozdiel
+od~bežných výrazov na~ne nemožno aplikovať štandardné operácie. Medzi
+inicializačné konštrukcie patrí napríklad inicializačný zoznam, ktorý
+slúži na~inicializáciu polí a~štruktúr.
+
+\subsection{Syntaktický analyzátor}
+Syntaktický analyzátor identifikuje konštrukcie jazyka na~základe
+postupnosti celkov získaných z~lexikálneho analyzátora. Z~týchto
+postupností vytvára uzly AST, ktoré následne zoskupuje do~ďalších
+uzlov. Ak niektorá postupnosť celkov nezodpovedá ani jednej
+konštrukcii jazyka, program je zamietnutý ešte pred spustením jeho
+výpočtu. Syntaktický analyzátor je zodpovedný len za~syntaktickú
+korektnosť konštrukcií nachádzajúcich sa v~programe, a~nie za~ich
+sémantickú korektnosť.
+
+Implementácia rozdeľuje zodpovednosť za~spracovanie celkov na~tri
+syntaktické analyzátory. Prvým je konečný stavový automat, ktorý
+spracováva a~overuje číselné konštanty. Pri~spracovaní celkov
+reprezentujúcich číselné konštanty musí dôjsť ku~konverzii sekvencie
+znakov na~číslo. Zároveň je potrebné určiť typ číselnej konštanty
+a~následne overiť, či číslo spadá do~rozsahu daného typu. Keďže prvý
+syntaktický analyzátor musí aj tak prejsť sekvenciu znakov celku, môže
+byť lexikálny analyzátor odbremenený od~presného overovania číselných
+konštánt.
+
+Druhým je analyzátor rekurzívnym zostupom implementovaný ako
+prediktívny analyzátor triedy $\mathrm{LL}(1)$~\cite{aho:2006}. Tento
+analyzátor je
+zodpovedný za~spracovanie konštrukcií jazyka, ako sú typy, príkazy
+a~deklarácie. Analyzátor bol primárne vybraný pre jednoduchosť návrhu,
+keďže pravidlá bezkontextovej gramatiky jazyka~C sa prirodzene
+zobrazujú na~rekurzívne funkcie. Pri~spracovaní analyzátor postupne
+rozvíja neterminálne symboly v~pravidlách gramatiky na~rekurzívne
+volania, až kým aktuálny celok nezodpovedá terminálnemu symbolu.
+
+Napríklad pre nasledujúcu gramatiku a~výraz \ccode|1 + 2 * 3| by
+jednoduchý analyzátor rekurzívnym zostupom vygeneroval nasledujúci
+strom:
+\begin{align*}
+    E &\rightarrow E + E \mid E * E \mid \mathrm{int}
+\end{align*}
+
+% Štýl stromov výrazov
+\forestset{
+    vyraz/.style={
+        for tree={
+            font=\ttfamily, circle, thick,
+            draw=ctpLatteSky, fill=ctpLatteMantle, text=ctpLatteSky,
+            minimum size=8mm, inner sep=0pt,
+            edge={draw=ctpLatteOverlay2, thick},
+            s sep=10mm, l sep=5mm,
+        },
+        % Listy stromu sú konštanty
+        where n children=0{draw=ctpLattePeach, text=ctpLattePeach}{},
+    },
+}
+
+\begin{figure}[H]
+    \centering
+    \begin{forest}
+        vyraz
+        [*
+            [+ [1] [2]]
+            [3]
+        ]
+    \end{forest}
+    \caption{Strom výrazu \ccode|1 + 2 * 3| vytvorený naivným
+             analyzátorom rekurzívnym zostupom.}
+    \label{fig:naive-rd-tree}
+\end{figure}
+
+Analyzátor pritom postupuje nasledovne:
+\begin{enumerate}
+    \item Načíta konštantu \ccode|1|.
+    \item Spracuje operátor \ccode|+|.
+    \item Načíta konštantu \ccode|2|.
+    \item Zostaví uzol pre~podvýraz \ccode|1 + 2|.
+    \item Spracuje operátor \ccode|*|.
+    \item Načíta konštantu \ccode|3| a~spojí ju s~predchádzajúcim
+          podvýrazom do~nového uzla.
+\end{enumerate}
+
+Výsledný strom na~\myref{obrázku}{fig:naive-rd-tree} zodpovedá
+výrazu \ccode|(1 + 2) * 3|, čo nerešpektuje prednosť
+násobenia pred~sčítaním. Analyzátor rekurzívnym zostupom síce dokáže
+prednosť operátorov zohľadniť, no pre~každú úroveň prednosti
+potrebuje samostatné pravidlo gramatiky, a~teda aj samostatnú
+rekurzívnu funkciu. Na~efektívne spracovanie výrazov sa preto
+nehodí.
+
+Za~spracovanie výrazov je zodpovedný Prattov
+analyzátor~\cite{pratt:1973}. Prattov analyzátor bol primárne vybraný
+pre schopnosť generovať výstižné chybové hlásenia. Rovnako ako
+analyzátor rekurzívnym zostupom je implementovaný ako prediktívny
+analyzátor triedy $\mathrm{LL}(1)$. Každému operátoru však priraďuje
+číselnú prednosť, vďaka čomu nepotrebuje samostatné pravidlo gramatiky
+pre každú jej úroveň. Pri~spracovaní výrazu \ccode|1 + 2 * 3|
+postupuje nasledovne:
+\begin{enumerate}
+    \item Načíta konštantu \ccode|1|, ktorá sa stane ľavým operandom.
+    \item Spracuje operátor \ccode|+| a~na~spracovanie jeho pravého
+          operandu sa rekurzívne zavolá s~prednosťou operátora~\ccode|+|.
+    \item Načíta konštantu \ccode|2|.
+    \item Nahliadne na~nasledujúci operátor \ccode|*|. Keďže má vyššiu
+          prednosť ako~\ccode|+|, konštanta \ccode|2| sa stane jeho
+          ľavým operandom.
+    \item Spracuje operátor \ccode|*|, načíta konštantu \ccode|3|
+          a~zostaví uzol pre podvýraz \ccode|2 * 3|.
+    \item Keďže na~vstupe už nie sú žiadne ďalšie celky, spojí
+          konštantu \ccode|1| s~podvýrazom \ccode|2 * 3| do~nového
+          uzla.
+\end{enumerate}
+
+Výsledný strom na~\myref{obrázku}{fig:pratt-tree} zodpovedá výrazu
+\ccode|1 + (2 * 3)|, teda násobenie sa vyhodnotí pred sčítaním.
+\begin{figure}[H]
+    \centering
+    \begin{forest}
+        vyraz
+        [+
+            [1]
+            [* [2] [3]]
+        ]
+    \end{forest}
+    \caption{Strom výrazu \ccode|1 + 2 * 3| vytvorený Prattovým
+             analyzátorom.}
+    \label{fig:pratt-tree}
+\end{figure}
+
+\subsection{Statická analýza}
+Statická analýza verifikuje sémantický význam konštrukcií zobrazených
+v~AST. Zatiaľ, čo syntaktická analýza overovala korektnosť zdrojového
+kódu voči gramatike jazyka, statická analýza overuje výsledný strom
+voči obmedzeniam jazyka. Konkrétne ide o~obmedzenia, ktoré nemožno
+vyjadriť bezkontextovou gramatikou jazyka. Statická analýza verifikuje
+korektnosť:
+\begin{itemize}
+    \item operácií nad~výrazmi,
+    \item inicializácií voči typom premenných,
+    \item rozsahu a~deklarácií typov, premenných a~funkcií,
+    \item kontextového umiestnenia výrazov, príkazov a~deklarácií.
+\end{itemize}
+Hlavným cieľom statickej analýzy je efektívne overiť korektnosť
+programu ešte pred jeho spustením. Vedľajším cieľom je transformovať
+AST do~podoby vhodnej na~jeho interpretáciu.
+
+Na~overenie korektnosti AST statická analýza postupne prechádza
+jednotlivé uzly stromu a~zároveň si vytvára kontext interpretovaného
+programu. Tento kontext zahŕňa tabuľku platných identifikátorov,
+tabuľku typov vyjadrených identifikátormi a~informáciu o~umiestnení
+uzla v~rámci AST. Niektoré konštrukcie jazyka môžu byť platné samy
+osebe, no neplatné, ak sú súčasťou určitej konštrukcie. Napríklad je
+možné inicializovať premennú pri~jej deklarácii, no je zakázané
+inicializovať premennú, ak sa deklarácia nachádza v~deklarácii
+štruktúry.
+
+Pri~prechádzaní výrazových uzlov statická analýza vyhodnocuje typy
+podvýrazov výrazového uzla a~overuje, či sú v~súlade s~operáciou
+uzla. Ak dochádza k~implicitnej konverzii výrazu, či už ku~konverzii
+na~iný typ, alebo ku~konverzii l-hodnoty na~r-hodnotu, statická
+analýza vytvorí nový uzol na~vyjadrenie tejto konverzie. V~určitom
+kontexte statická analýza tiež overuje, či je výraz konštantný.
+Pri~celočíselných konštantných výrazoch, akými sú rozmery polí alebo
+hodnoty enumeračných konštánt, môžu vo~výraze vystupovať číselné,
+pravdivostné a~nulové ukazovateľové konštanty, už definované
+enumeračné konštanty, operátor \ccode|sizeof|, pretypovania a~povolené
+operácie bez~vedľajších efektov. Statická analýza takýto výraz
+vyčísli, overí, či pri~výpočte nenastalo nedefinované správanie
+a~či výsledná hodnota zodpovedá cieľovému typu, a~nahradí ho výrazom
+číselnej konštanty. Pri~inicializátoroch globálnych a~statických
+premenných, ktoré môžu navyše obsahovať adresy statických objektov
+alebo hodnoty konštantných premenných, statická analýza iba overí ich
+konštantnosť a~samotné vyhodnotenie ponechá na~interpretáciu programu.
+V~niektorých prípadoch však statická analýza nedokáže efektívne určiť
+porušenie obmedzení jazyka bez~samotného vyhodnotenia programu,
+a~práve preto zodpovednosť za~tieto typy chýb nesie interpretácia
+programu.
+
+\section{Vyhodnotenie programu}
+Pri~vyhodnocovaní programu sa interpretuje AST a~overujú sa jednotlivé
+jazykové konštrukcie. Táto fáza je primárne zodpovedná za~detekciu
+nedefinovaného správania za~behu. Ak interpret takýto stav odhalí,
+vykonávanie zlyhá a~výpočet sa ukončí. Medzi prípady nedefinovaného
+správania, ktoré dokáže zachytiť, patria:
+\begin{itemize}
+    \item čítanie neinicializovanej pamäte,
+    \item chybné bitové operácie nad~číslami,
+    \item chybné aritmetické operácie nad~celými číslami,
+    \item chybné aritmetické operácie nad~ukazovateľom,
+    \item indexovanie mimo hraníc poľa,
+    \item dereferencovanie nulového ukazovateľa,
+    \item dereferencovanie ukazovateľa na~mŕtvy objekt a
+    \item vynechanie návratového príkazu pri~funkciách s~návratovým
+          typom odlišným od~typu \ccode|void|.
+\end{itemize}
+
+\subsection{Reprezentácia l-hodnôt}
+Každá l-hodnota vyjadruje nejaký objekt, takže jej reprezentácia si
+musí uchovávať typ hodnoty, ktorú objekt vyjadruje, a~zároveň
+vyhradenú časť pamäte na~uloženie tejto hodnoty. Každej reprezentácii
+l-hodnoty zodpovedá usporiadaná kolekcia bajtov, pričom jeden bajt je
+vyjadrený buď ako nezáporné celé číslo, alebo ako štruktúra
+zodpovedajúca bajtu ukazovateľa. Štruktúra zodpovedajúca bajtu
+ukazovateľa si uchováva odkaz na~reprezentáciu ďalšej l-hodnoty,
+na~ktorú ukazovateľ odkazuje, a~ofset určujúci, na~ktorú časť objektu
+ukazovateľ odkazuje. Ku~každému bajtu existuje navyše informácia
+vyjadrujúca stav danej časti pamäte~-- teda či daný bajt zodpovedá
+inicializovanej časti pamäte, prípadne či ide o~výplňový bajt.
+Zároveň si reprezentácia l-hodnoty uchováva pravdivostnú hodnotu
+určujúcu, či je objekt živý alebo mŕtvy, odkaz na~koreňový objekt
+a~bajtový posun v~rámci neho. Pre samostatný objekt odkazuje koreňový
+odkaz na~samotnú reprezentáciu s~nulovým posunom. Ak reprezentácia
+l-hodnoty vyjadruje podobjekt, zdieľa kolekciu bajtov aj odkaz
+na~koreňový objekt s~nadradeným objektom a~líši sa len typom
+a~bajtovým posunom. Ľubovoľná zmena bajtov podobjektu sa tak priamo
+prejaví v~koreňovom objekte, prostredníctvom ktorého sa vždy overuje
+aj platnosť (životnosť) objektu. Reprezentácia koreňového objektu
+existuje, kým na~ňu odkazuje nejaká hodnota alebo objekt. Týmto
+spôsobom možno presne overiť, či ukazovateľ odkazuje na~objekt,
+z~ktorého vznikol, a~či je tento odkaz stále platný. Keďže štandard
+jazyka~C~\cite{iso:c23} nevynucuje konverzie medzi číslom
+a~ukazovateľom, reprezentácia l-hodnoty je v~súlade so~štandardom.
+Zároveň to znamená, že ukazovateľ môže odkazovať len na~objekty, a~nie
+na~číselnú adresu pamäte.
+
+Ak by boli bajty ukazovateľa vyjadrené len číslom, detekcia platnosti
+ukazovateľov by bola implementačne výrazne náročnejšia. Každý
+ukazovateľ by musel obsahovať jedinečný identifikátor objektu, avšak
+vzhľadom na~konečnú veľkosť ukazovateľa by sa tieto identifikátory
+museli recyklovať. Opätovné používanie identifikátorov by pritom
+vyžadovalo sledovanie prípadov, v~ktorých by ukazovateľ pôvodne
+odkazoval na~platný objekt, tento objekt zanikol a~na~jeho mieste
+neskôr vznikol nový objekt rovnakého typu.
+
+\subsection{Reprezentácia r-hodnôt}
+Každá r-hodnota vyjadruje len samotnú hodnotu výrazu, a~nie objekt,
+takže jej reprezentácia si musí uchovávať typ hodnoty, ktorú
+reprezentuje, a~samotnú hodnotu, ale už vo~forme, s~ktorou dokáže
+implementačný jazyk pracovať. Všetky operácie nad~výrazmi, okrem
+priradenia a~čítania objektov, sa vykonávajú nad~reprezentáciou
+r-hodnôt. Týmto spôsobom dokáže implementácia efektívne vypočítať
+hodnotu výrazu a~následne skontrolovať korektnosť danej hodnoty voči
+jej typu. Ak hodnota nie je platná, program je počas svojho výpočtu
+okamžite zamietnutý. Keďže musí byť možné čítať a~zapisovať hodnoty
+objektov, dochádza ku~konverziám medzi reprezentáciami r-hodnôt
+a~l-hodnôt. Za~tieto konverzie medzi reprezentáciami je zodpovedná
+statická analýza, pretože vytvára uzly implicitnej konverzie.
+Za~samotné vykonanie konverzie je však zodpovedná interpretácia
+programu. Reprezentácie l-hodnôt potom predstavujú len otypovanú pamäť
+objektov.
+
+\subsection{Typový systém}
+Zatiaľ čo syntaktická a~statická analýza pracujú s~uzlami typov
+v~rámci AST (vrátane funkčných typov a~kvalifikátorov \ccode|const|),
+pri~vyhodnocovaní programu sa typy prevádzajú do~samostatného behového
+typového systému. Tento behový typový systém zdieľajú všetky
+reprezentácie l-hodnôt a~r-hodnôt, čo umožňuje presné vyjadrenie
+konverzií medzi nimi. Každý objektový typ (teda s~výnimkou typu
+\ccode|void|) si v~ňom uchováva svoju veľkosť a~zarovnanie v~bajtoch.
+Veľkosť typu určuje rozsah hodnôt, ktoré dokáže typ reprezentovať,
+ako aj veľkosť pamäte, ktorú objekt daného typu zaberie. Zarovnanie
+určuje rozloženie a~veľkosť typu štruktúry, pretože implementácia
+musí vypočítať množstvo výplňových bajtov. Navyše veľkosti
+jednotlivých typov, ako aj počet bitov v~jednom bajte možno meniť ešte
+pred spustením programu. Jednotlivé typy evidujú aj ďalšie špecifické
+vlastnosti~-- napríklad celočíselný typ určuje znamienkovosť a~typ
+poľa počet svojich prvkov.
+
+\subsection{Interpretácia programu}
+Interpretácia programu (ďalej len interpretácia) je založená
+na~rekurzívnom prechádzaní uzlov AST~\cite{nystrom:2021}. Pred
+spustením výpočtu zostaví behové typy definovaných štruktúr a~počas
+prechádzania si uchováva globálnu tabuľku definovaných funkcií spolu
+s~kontextom premenných a~enumeračných konštánt v~aktuálnom rozsahu
+platnosti. Na~správu rozsahov simuluje globálny rámec a~zásobníkové
+rámce pre volania funkcií a~vnorené bloky. Do~rámca ukladá
+reprezentácie l-hodnôt pre deklarované premenné a~reprezentácie
+r-hodnôt pre enumeračné konštanty. Po~zániku zásobníkového rámca sa
+automatické objekty patriace tomuto rámcu označia ako neplatné (mŕtve)
+objekty; obdobne zanikajú aj dočasné objekty po~vyhodnotení úplného
+výrazu. Statické objekty (statické lokálne premenné a~statické zložené
+literály) sa pri~prvom dosiahnutí uložia do~samostatnej tabuľky
+statických objektov indexovanej uzlom AST a~zostávajú živé počas
+celého behu programu. Identifikátor lokálnej statickej premennej sa
+pritom zapíše aj do~aktuálneho zásobníkového rámca, aby podliehal
+blokovému rozsahu viditeľnosti, no pri~zániku rámca sa jej objekt
+nezneplatní a~pri~opakovanom vstupe do~bloku sa znova naviaže
+existujúci objekt.
+
+Ak interpretácia uzlov AST vyvolá chybu, znamená to, že došlo
+k~porušeniu sémantických pravidiel jazyka~C (nedefinovanému
+správaniu), nesplneniu podmienky príkazu \ccode|assert|, ukončeniu
+funkcie s~návratovým typom odlišným od~\ccode|void| (okrem funkcie
+\ccode|main|) bez~príkazu \ccode|return| alebo k~pretečeniu zásobníka
+volaní pri~rekurzii. Vo~všetkých prípadoch výpočet programu zlyhá,
+vyvolaná chyba sa propaguje smerom k~rodičovskému uzlu a~interpretácia
+sa okamžite ukončí.
+
+Vyhodnocovanie výrazov môže vrátiť chybu, reprezentáciu l-hodnoty či
+r-hodnoty alebo prázdny výsledok v~prípade výrazov typu \ccode|void|.
+Vykonanie príkazov môže vrátiť chybu, signál toku riadenia alebo
+prázdny výsledok. Ak príkaz neprinesie žiadny výsledok, výpočet
+pokračuje ďalším uzlom podľa toku riadenia. Signál toku riadenia slúži
+na~prenos informácie o~zmene toku a~určuje buď návrat z~funkcie,
+ukončenie cyklu, alebo prechod na~ďalšiu iteráciu. Výpočet pritom
+zostáva korektný, mení sa iba poradie vykonávaných konštrukcií.
+Vykonanie deklarácií môže viesť k~chybe alebo prázdnemu výsledku.
+Prázdny výsledok znamená, že deklarácia bola úspešne spracovaná
+a~podobne ako pri~príkaze sa pokračuje ďalším uzlom podľa toku
+riadenia.

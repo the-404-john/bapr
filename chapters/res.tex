@@ -1,0 +1,361 @@
+% vim: tw=70 cc=71 spelllang=sk spell
+\chapter{Výsledky}
+Táto kapitola opisuje:
+\begin{itemize}
+    \item metodiku diferenciálneho testovania interpreta
+        \texttt{tiny},
+    \item vyhodnotenie správnosti, pokrytia jazyka a~detekcie
+        nedefinovaného správania voči nástrojom \texttt{tinycc}, GCC
+        a~Clang a
+    \item analýzu výkonnosti na~testovacích sadách aj jednotlivých
+        programoch.
+\end{itemize}
+
+\section{Metodika testovania}
+Automatizované overovanie zabezpečuje skript
+\archfile{tiny/test/test.py}, ktorý pre každú testovaciu sadu
+v~adresári \archfile{tiny/test/} zo~súboru \texttt{config.toml} načíta
+konfiguráciu testovania danej sady. Konfigurácia definuje režim
+testovania, očakávaný výsledok testov, zoznam nástrojov na~kompiláciu
+a~spustenie testovacích programov a~zoznam výnimiek testovacích
+programov, ktoré má daný nástroj preskočiť. Preskočenie testovacieho
+programu môže nastať napríklad kvôli nepodporovanej jazykovej
+konštrukcie. Beh nástrojov \texttt{tiny}, GCC a~Clang sa považuje
+za~úspešný, ak proces skončí do~10\,s s~návratovým kódom~\texttt{0}
+a~prázdnym štandardným aj chybovým výstupom. Pri~nástroji
+\texttt{tinycc}, ktorý vždy vypisuje počet krokov virtuálneho stroja
+na~štandardný výstup a~neumožňuje potlačiť varovania na~chybovom
+výstupe, rozhoduje iba návratový kód~\texttt{0}.
+
+Diferenciálne testovanie porovnáva interpret \texttt{tiny} (32-bitový
+typ \ccode|int|, 64-bitové ukazovatele, podmnožina jazyka~C23)
+s~prekladačmi GCC~16.2.1~\cite{gcc:manual} a~Clang
+23.1.7~\cite{clang:manual} spúšťanými v~režime štandardu
+ISO~C23~\cite{iso:c23} a~s~výučbovým prekladačom
+\texttt{tinycc}~\cite{matousek:tinycc} z~predmetu
+PB111~\cite{pb111:2026} (podmnožina jazyka~C99, 16-bitový virtuálny
+stroj s~pamäťou 64\,KiB).
+
+Verejnú časť testovacích dát v~adresári \archfile{tiny/test/} tvorí
+\begin{itemize}
+    \item 3\,925~syntetických testov jazyka~C23 v~podadresári \texttt{basic/},
+    \item
+        447~regresných testov z~vývoja \texttt{tinycc} v~\texttt{regres/}
+        (\texttt{bad}, \texttt{faulty}, \texttt{good}, \texttt{ugly}),
+    \item 210~hraničných testov nepodporovaných prvkov
+        v~\texttt{limit/} a
+    \item 26~programov v~\texttt{debug/} a~\texttt{simple/}.
+\end{itemize}
+
+Neverejnú časť z~predmetu PB111 tvorí 147~referenčných riešení
+(\texttt{hidden/\allowbreak internal}) a~29\,371~študentských odovzdaní
+(1\,621~zamietnutých a~27\,750~akceptovaných).
+
+Zdrojový kód interpreta v~\archfile{tiny/src/} bol overený nástrojmi
+\texttt{mypy} (režim \texttt{strict}), \texttt{ruff}
+a~\texttt{codespell}. Merania boli vykonané na~počítači s~procesorom
+Intel Core Ultra~9~285H (16~logických jadier, 62\,GiB RAM, Linux~6.18)
+v~prostrediach CPython~3.14.10~\cite{python:docs}
+a~PyPy~8.1.1~\cite{bolz:2009}.
+
+\section{Správnosť a~pokrytie}
+\subsection{Výsledky na~validačných testovacích sadách}
+\myref{Tabuľka}{tab:test-results} sumarizuje výsledky na~13~validačných
+testovacích sadách. Stĺpec \textbf{Úsp.} uvádza počet úspešne
+spracovaných súborov a~\textbf{Výn.} počet vynechaných výnimiek;
+skratka \texttt{stat.} označuje statickú kontrolu, \texttt{comp.} beh
+programu a~značky $+/-$ očakávaný úspech alebo zlyhanie. Ani jeden
+nástroj nezaznamenal neočakávané zlyhanie.
+
+\begin{table}[htbp]
+    \centering
+    \scriptsize
+    \shorthandoff{-}
+    \setlength{\tabcolsep}{0pt}
+    \begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}llrrrrrrrrr@{}}
+        \toprule
+        & & &
+        \multicolumn{2}{c}{\textbf{\texttt{tiny}}} &
+        \multicolumn{2}{c}{\textbf{\texttt{tinycc}}} &
+        \multicolumn{2}{c}{\textbf{GCC}} &
+        \multicolumn{2}{c}{\textbf{Clang}} \\
+        \cmidrule(lr){4-5} \cmidrule(lr){6-7} \cmidrule(lr){8-9} \cmidrule(l){10-11}
+        \textbf{Testovacia sada} & \textbf{Režim} & \textbf{Spolu} &
+        \textbf{Úsp.} & \textbf{Výn.} &
+        \textbf{Úsp.} & \textbf{Výn.} &
+        \textbf{Úsp.} & \textbf{Výn.} &
+        \textbf{Úsp.} & \textbf{Výn.} \\
+        \midrule
+        \texttt{basic/builtin\_failure} & comp.$-$ &    34 &    34 &     0 &    33 &     1 &    34 &  0 &    34 &   0 \\
+        \texttt{basic/builtin\_success} & comp.$+$ &    26 &    15 &    11 &    12 &    14 &    26 &  0 &    26 &   0 \\
+        \texttt{basic/compile\_failure} & stat.$-$ &   341 &   340 &     1 &   339 &     2 &   339 &  2 &   339 &   2 \\
+        \texttt{basic/compile\_success} & stat.$+$ & 2\,249 &   891 & 1\,358 &   492 & 1\,757 & 2\,247 &  2 & 2\,148 & 101 \\
+        \texttt{basic/compute\_success} & comp.$+$ &   943 &   350 &   593 &   243 &   700 &   941 &  2 &   914 &  29 \\
+        \texttt{debug}                  & comp.$+$ &    11 &    11 &     0 &    10 &     1 &    11 &  0 &    11 &   0 \\
+        \texttt{limit}                  & stat.$+$ &   210 &     0 &   210 &     7 &   203 &   210 &  0 &   204 &   6 \\
+        \texttt{regres/bad}             & stat.$-$ &   176 &   174 &     2 &   171 &     5 &   175 &  1 &   175 &   1 \\
+        \texttt{regres/faulty}          & comp.$-$ &    27 &    17 &    10 &    27 &     0 &    17 & 10 &    17 &  10 \\
+        \texttt{regres/good}            & comp.$+$ &   206 &   169 &    37 &   206 &     0 &   200 &  6 &   200 &   6 \\
+        \texttt{regres/ugly}            & comp.$+$ &    38 &    27 &    11 &     0 &    38 &    38 &  0 &    38 &   0 \\
+        \texttt{simple}                 & comp.$+$ &    15 &    15 &     0 &    15 &     0 &    15 &  0 &    15 &   0 \\
+        \texttt{hidden/internal}        & comp.$+$ &   147 &   110 &    37 &   145 &     2 &    -- & -- &    -- &  -- \\
+        \midrule
+        \textbf{Celkom}                 &          & \textbf{4\,423} & \textbf{2\,153} & \textbf{2\,270} & \textbf{1\,700} & \textbf{2\,723} & \textbf{4\,253} & \textbf{23} & \textbf{4\,121} & \textbf{155} \\
+        \bottomrule
+    \end{tabular*}
+    \shorthandon{-}
+    \caption{Výsledky testovania interpreta \texttt{tiny} v~porovnaní
+             s~nástrojmi \texttt{tinycc}, GCC a~Clang.}
+    \label{tab:test-results}
+\end{table}
+
+Interpret \texttt{tiny} uspel na~všetkých 2\,153~súboroch svojej
+podmnožiny (oproti 1\,700 v~\texttt{tinycc}). V~testovacích sadách
+\texttt{compile\_\allowbreak success} a~\texttt{compute\_\allowbreak
+success} pokryl o~81{,}1\,\% viac testov prekladu a~o~44{,}0\,\% viac
+behových testov než \texttt{tinycc}, pretože navyše podporuje typy
+\ccode|short|, \ccode|long| a~\ccode|long long| vrátane ich prípon,
+konštantu \ccode|nullptr|, prázdne inicializátory \ccode|{}|,
+inicializáciu skalárov v~zložených zátvorkách, zložené literály,
+viacrozmerné polia, polia v~parametroch, pomenované typy \ccode|enum|
+a~väčšie objekty v~pamäti. Zvyšné výnimky \texttt{tiny} v~adresároch
+\texttt{basic/} a~\texttt{limit/} tvoria zámerne vynechané konštrukcie
+jazyka~C23.
+
+V~regresnej sade \texttt{regres/faulty} má \texttt{tiny} rovnakých
+10~výnimiek ako GCC a~Clang (9~pretečení 16-bitového typu \ccode|int|
+a~1~test veľkosti zásobníka) a~v~sade \texttt{regres/ugly} vykonal
+27 z~38~platných programov jazyka~C99 odmietaných nástrojom
+\texttt{tinycc} (71{,}1\,\%). V~sade \texttt{regres/good} (37~výnimiek)
+tvorí 27~prípadov nepodporovaná syntax alebo prísnejšia typová kontrola
+(najmä konštanta \ccode|0| namiesto \ccode|NULL|, označené inicializátory
+polí a~konverzie medzi číslom a~ukazovateľom) a~vo~zvyšných 10~testoch
+odhalil \texttt{tiny} nedefinované správanie prehliadnuté
+v~\texttt{tinycc} (6~ukazovateľov mimo hraníc objektu a~4~čítania
+neinicializovanej pamäte). Jediné dva nedostatky statickej kontroly
+\texttt{tiny} sa prejavili v~sade \texttt{regres/bad}.
+
+\subsection{Detekcia nedefinovaného správania}
+Zo~sady \archfile{tiny/test/basic/ub\_detection/} (332~súborov) bolo
+pre všetky nástroje vyradených 30~programov bez~nedefinovaného
+správania, v~ktorých pri~operáciách nad~typmi \ccode|char|
+a~\ccode|short| nastáva celočíselná promócia na~\ccode|int|.
+Zo~zvyšných 302~testov boli vyčlenené súbory s~nepodporovanou
+syntaxou~-- 109~pre \texttt{tiny} (zostáva 193~testov) a~207~pre
+\texttt{tinycc} (zostáva 95~testov)~-- aby sa syntaktické chyby
+nezapočítavali ako odhalené nedefinované správanie.
+
+\begin{table}[htbp]
+    \centering
+    \small
+    \setlength{\tabcolsep}{4pt}
+    \begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}Xrrrrr@{}}
+        \toprule
+        \textbf{Kategória porušenia} & \textbf{Testy} &
+        \textbf{\texttt{tiny}} & \textbf{\texttt{tinycc}} &
+        \textbf{GCC} & \textbf{Clang} \\
+        \midrule
+        Indexovanie mimo poľa (\texttt{array\_oob})      &  16 &  16 &   2/2  &  16 &  16 \\
+        Ukazovateľ mimo objektu (\texttt{ptr\_oob})      &  61 &  58 &  0/55  &   0 &   6 \\
+        Neplatná dereferencia (\texttt{ptr\_deref})      &  24 &  22 &  8/10  &  22 &  17 \\
+        Nulový ukazovateľ (\texttt{null})                &  22 &  22 &    --  &  18 &  22 \\
+        Zaniknutý objekt (\texttt{ptr\_dangling})        &   5 &   5 &   0/3  &   3 &   5 \\
+        Posun mimo šírky typu (\texttt{shift\_oob})      &  31 &  31 & 11/11  &  31 &  31 \\
+        Pretečenie pri~posune (\texttt{shift\_overflow}) &   7 &   7 &   3/3  &   7 &   7 \\
+        Záporný bitový posun (\texttt{neg\_shift})       &   3 &   3 &   3/3  &   3 &   3 \\
+        Delenie nulou (\texttt{div})                     &   2 &   2 &   2/2  &   2 &   2 \\
+        Aritmetika nad~\ccode|void *| (\texttt{void})    &  22 &  22 &   4/6  &  22 &  22 \\
+        \midrule
+        \textbf{Odhalené na~podmnožine \texttt{tiny}}    & \textbf{193} &
+        \textbf{188} & \textbf{33/95} & \textbf{124} & \textbf{131} \\
+        \textbf{Úspešnosť detekcie}                      & &
+        \textbf{97{,}4\,\%} & \textbf{34{,}7\,\%} &
+        \textbf{64{,}2\,\%} & \textbf{67{,}9\,\%} \\
+        \bottomrule
+    \end{tabularx}
+    \caption{Úspešnosť detekcie nedefinovaného správania na~193~testoch
+             testovacej sady \archfile{tiny/test/basic/ub\_detection/}
+             podporovaných interpretom \texttt{tiny} (pri~nástroji
+             \texttt{tinycc} uvádza zápis $a/b$ počet odhalených chýb
+             z~$b$~testov, ktoré \texttt{tinycc} syntakticky
+             podporuje).}
+    \label{tab:ub-detection}
+\end{table}
+
+Podľa \myref{tabuľky}{tab:ub-detection} odhalil \texttt{tiny} 188
+zo~193~porušení (97{,}4\,\%, z~toho 29~staticky a~159~za~behu), čím
+prekonal GCC (64{,}2\,\%, resp.~72{,}5\,\% na~všetkých 302~testoch),
+Clang (67{,}9\,\%, resp.~74{,}5\,\%) aj \texttt{tinycc} (34{,}7\,\%,
+z~toho 20~staticky a~13~za~behu). Prekladač \texttt{tinycc} nesleduje
+pôvod ani životnosť objektov, preto nezachytil žiadny z~testov
+\texttt{ptr\_oob} (0/55) a~\texttt{ptr\_dangling} (0/3) ani operátory
+\ccode|+=| a~\ccode|-=| nad~typom \ccode|void *| (4/6). Podobne
+červené zóny sanitizérov kontrolujú pamäť až pri~dereferencii, takže
+neodhalia samotné vytvorenie ukazovateľa mimo objektu ani porovnanie
+rôznych objektov. Interpret \texttt{tiny} reprezentuje ukazovateľ ako
+odkaz na~objekt s~ofsetom a~overuje platnosť rámca aj inicializáciu
+bajtov. Jediných 5~neodhalených prípadov (3~v~\texttt{ptr\_oob}
+a~2~v~\texttt{ptr\_deref}) tvorí posun ukazovateľa medzi členmi tej
+istej štruktúry (\ccode|&x.x + 1|), ktoré zdieľajú pamäťový blok
+rodičovského objektu.
+
+\subsection{Overenie na~úlohách a~študentských riešeniach z~výučby}
+Všetkých 29\,518~programov z~predmetu PB111 spracoval \texttt{tiny}
+bez~interného zlyhania. Zo~147~referenčných úloh v~sade
+\texttt{hidden/internal} prešlo v~\texttt{tinycc} (s~limitom
+$10^6$~krokov a~bez~prepínača \texttt{-{}-malloc}) 145~úloh okrem
+2~chybných testov a~v~interprete \texttt{tiny} 110~úloh (74{,}8\,\%).
+Z~37~výnimiek interpreta \texttt{tiny} ukladá 23~úloh z~týždňov~10
+až~12 a~skúšok rôzne typy dát do~surového poľa \ccode|char[]|,
+7~sa spolieha na~16-bitový typ \ccode|int| (alebo \ccode|unsigned|),
+2~využívajú literál \ccode|0| či pretypovanie čísla na~ukazovateľ, 2~sú
+spomínané chybné testy a~v~3~referenčných riešeniach odhalil
+\texttt{tiny} nedefinované správanie prehliadnuté v~\texttt{tinycc}.
+Na~1\,621~zamietnutých študentských riešeniach odmietol \texttt{tiny}
+1\,525~úloh (94{,}1\,\% oproti 96{,}1\,\% v~\texttt{tinycc}). Medzi
+behovými chybami študentov prevládali čítanie neinicializovanej
+pamäte, neplatný efektívny typ, prístup mimo hraníc objektu, chýbajúci
+príkaz \ccode|return|, neplatné použitie nulového ukazovateľa
+a~pretečenie zásobníka pri~rekurzii.
+
+Z~27\,750~akceptovaných študentských riešení prešlo v~\texttt{tiny}
+21\,620~úloh (77{,}9\,\%), resp.~19\,891 z~22\,018~úloh (90{,}3\,\%)
+mimo týždňov~10 až~12 so~surovými bajtovými alokátormi. Nulový výskyt
+chyby \texttt{E006} potvrdzuje 100\,\% pokrytie syntaxe používanej
+študentmi. Najčastejšie rozdiely voči \texttt{tinycc} tvoria zmeny
+efektívneho typu v~bajtovom poli (2\,393), závislosť od~16-bitového
+typu \ccode|int| (1\,418), konštanta \ccode|0| a~typové nezhody (962),
+no aj 1\,254~prípadov skrytého nedefinovaného správania pri~práci
+s~nulovým ukazovateľom (784), prekročení hraníc objektu (296) a~čítaní
+neinicializovanej pamäte (174).
+
+\section{Výkonnosť}
+\myref{Tabuľka}{tab:suite-times} porovnáva časy behu 14~neprázdnych
+testovacích sád na~skutočne vykonaných testoch (4\,555 pre GCC, 4\,423
+pre Clang, 1\,795 pre \texttt{tinycc} a~2\,346 pre \texttt{tiny}),
+\myref{tabuľka}{tab:perf-benchmarks} mediány časov vybraných programov
+a~\myref{tabuľka}{tab:perf-phases} vnútorný rozklad fáz spracovania
+bez~réžie štartu procesu.
+
+\begin{table}[htbp]
+    \centering
+    \footnotesize
+    \setlength{\tabcolsep}{0pt}
+    \begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrrrrr@{}}
+        \toprule
+        \textbf{Testovacia sada} & \textbf{GCC} & \textbf{Clang} &
+        \textbf{\texttt{tinycc}} & \textbf{\texttt{tiny} (zip)} &
+        \textbf{\texttt{tiny} (src)} \\
+        \midrule
+        \texttt{basic/builtin\_failure}   &   1{,}07\,s &   2{,}30\,s & 0{,}04\,s &   4{,}61\,s &  0{,}74\,s \\
+        \texttt{basic/builtin\_success}   &   1{,}17\,s &   2{,}28\,s & 0{,}03\,s &   1{,}95\,s &  0{,}32\,s \\
+        \texttt{basic/compile\_failure}   &   1{,}54\,s &   3{,}80\,s & 0{,}50\,s &  46{,}43\,s &  7{,}29\,s \\
+        \texttt{basic/compile\_success}   &   8{,}56\,s &  21{,}07\,s & 0{,}62\,s & 124{,}88\,s & 19{,}24\,s \\
+        \texttt{basic/compute\_success}   &  75{,}56\,s &  85{,}29\,s & 0{,}69\,s &  42{,}78\,s & 22{,}78\,s \\
+        \texttt{basic/ub\_detection}      &  11{,}65\,s &  24{,}55\,s & 0{,}14\,s &  17{,}32\,s &  4{,}21\,s \\
+        \texttt{debug}                    &   0{,}51\,s &   1{,}01\,s & 0{,}02\,s &   0{,}99\,s &  0{,}24\,s \\
+        \texttt{hidden/internal}          &          -- &          -- & 1{,}46\,s &  12{,}62\,s &  6{,}43\,s \\
+        \texttt{limit}                    &   1{,}02\,s &   2{,}55\,s & 0{,}01\,s &   0{,}00\,s &  0{,}00\,s \\
+        \texttt{regres/bad}               &   0{,}76\,s &   1{,}96\,s & 0{,}20\,s &  15{,}62\,s &  3{,}83\,s \\
+        \texttt{regres/faulty}            &   0{,}72\,s &   1{,}50\,s & 0{,}05\,s &   1{,}51\,s &  0{,}38\,s \\
+        \texttt{regres/good}              &   9{,}72\,s &  18{,}61\,s & 0{,}41\,s &  15{,}16\,s &  3{,}80\,s \\
+        \texttt{regres/ugly}              &   1{,}74\,s &   3{,}53\,s & 0{,}00\,s &   2{,}43\,s &  0{,}62\,s \\
+        \texttt{simple}                   &   0{,}96\,s &   1{,}36\,s & 0{,}09\,s &   1{,}63\,s &  0{,}73\,s \\
+        \midrule
+        \textbf{Celkom}                   & \textbf{114{,}98\,s} & \textbf{169{,}81\,s} & \textbf{4{,}26\,s} & \textbf{287{,}94\,s} & \textbf{70{,}61\,s} \\
+        \bottomrule
+    \end{tabular*}
+    \caption{Časy spracovania jednotlivých testovacích sád (sekvenčné
+             spúšťanie procesov; stĺpec \texttt{zip} zodpovedá zbalenému
+             archívu \texttt{dist/tiny}, stĺpec \texttt{src} priamemu
+             spusteniu \texttt{python3 src/tiny.py}).}
+    \label{tab:suite-times}
+\end{table}
+
+\begin{table}[htbp]
+    \centering
+    \footnotesize
+    \setlength{\tabcolsep}{0pt}
+    \begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrrrrrr@{}}
+        \toprule
+        \textbf{Program} & \textbf{CPython} & \textbf{zipapp} &
+        \textbf{PyPy} & \textbf{\texttt{tinycc}} & \textbf{GCC} &
+        \textbf{Clang} \\
+        \midrule
+        \texttt{assert\_stmt\_01.c}          & 0{,}021\,s & 0{,}131\,s & 0{,}181\,s & 0{,}002\,s & 0{,}044\,s & 0{,}078\,s \\
+        \texttt{sieve.c}                     & 0{,}144\,s & 0{,}272\,s & 0{,}434\,s & 0{,}012\,s & 0{,}056\,s & 0{,}087\,s \\
+        \texttt{bitmap.c}                    & 0{,}200\,s & 0{,}308\,s & 0{,}501\,s & 0{,}018\,s & 0{,}055\,s & 0{,}082\,s \\
+        \texttt{06/r2\_swap.c}               & 0{,}355\,s & 0{,}471\,s & 0{,}858\,s & 0{,}103\,s & 0{,}110\,s & 0{,}087\,s \\
+        \texttt{struct\_member\_limit\_02.c} & 0{,}368\,s & 0{,}471\,s & 0{,}588\,s & 0{,}111\,s & 1{,}580\,s & 0{,}260\,s \\
+        \texttt{bytes\_limit\_01.c}          & 1{,}824\,s & 1{,}987\,s & 0{,}597\,s &         -- & 0{,}050\,s & 0{,}097\,s \\
+        \texttt{bytes\_limit\_06.c}          & 4{,}632\,s & 4{,}724\,s & 0{,}912\,s &         -- & 0{,}050\,s & 0{,}083\,s \\
+        \bottomrule
+    \end{tabular*}
+    \caption{Mediány celkových časov z~piatich spustení z~príkazového
+             riadka (pri~GCC a~Clangu súčet prekladu so~sanitizérmi
+             a~behu programu; programy \texttt{bytes\_limit\_*}
+             prekračujú 16-bitový pamäťový limit \texttt{tinycc}).}
+    \label{tab:perf-benchmarks}
+\end{table}
+
+Prekladač \texttt{tinycc} implementovaný v~jazyku~C++ bez~sledovania
+pôvodu ukazovateľov spracoval všetky testovacie sady za~4{,}26\,s.
+Priame spustenie \texttt{tiny} v~CPythone potrebovalo 70{,}61\,s
+a~na~sade \texttt{simple/} (0{,}73\,s) bolo rýchlejšie než preklad
+a~beh so~sanitizérmi v~GCC (0{,}96\,s) aj Clangu (1{,}36\,s), keďže
+pri~krátkych úlohách sa vynechanie natívneho prekladu a~linkovania
+vyrovná pomalšej interpretácii AST. Pri~dlhých cykloch
+(\texttt{bytes\_limit\_06.c}) už dominuje natívny kód. Zbalený archív
+\texttt{dist/tiny} (\texttt{zipapp}~\cite{python:zipapp}) zvýšil
+celkový čas na~287{,}94\,s, pretože bez~uloženého bajtkódu
+\texttt{.pyc} pri~každom z~2\,346~spustení nanovo dekomprimuje
+a~prekladá 21~modulov (celkový čas 131\,ms oproti 21\,ms pri~priamom
+spustení a~0{,}11\,ms samotnej analýzy a~interpretácie súboru
+\texttt{assert\_stmt\_01.c}).
+
+\begin{table}[htbp]
+    \centering
+    \footnotesize
+    \setlength{\tabcolsep}{0pt}
+    \begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}llrrrr@{}}
+        \toprule
+        \textbf{Vstup} & \textbf{Beh} &
+        \textbf{AST} & \textbf{Analýza} &
+        \textbf{Výpočet} & \textbf{Spolu} \\
+        \midrule
+        \texttt{assert\_stmt\_01.c}          & CPython &   0{,}09 &   0{,}02 &     0{,}01 &     0{,}11 \\
+                                             & PyPy    &   0{,}18 &   0{,}04 &     0{,}01 &     0{,}24 \\
+        \addlinespace[2pt]
+        \texttt{bitmap.c}                    & CPython &   1{,}36 &   0{,}52 &   167{,}49 &   169{,}36 \\
+                                             & PyPy    &   3{,}35 &   1{,}21 &    15{,}76 &    20{,}32 \\
+        \addlinespace[2pt]
+        \texttt{struct\_member\_limit\_02.c} & CPython & 101{,}08 &  91{,}76 &   133{,}85 &   326{,}70 \\
+                                             & PyPy    &  10{,}33 &  16{,}55 &    21{,}13 &    48{,}01 \\
+        \addlinespace[2pt]
+        \texttt{bytes\_limit\_06.c}          & CPython &   0{,}62 &   0{,}25 & 4\,612{,}14 & 4\,613{,}01 \\
+                                             & PyPy    &   0{,}67 &   0{,}47 &   497{,}74 &   498{,}88 \\
+        \addlinespace[2pt]
+        110~riešení PB111                    & CPython & 362{,}30 & 108{,}00 & 5\,049{,}80 & 5\,520{,}10 \\
+                                             & PyPy    & 190{,}40 & 282{,}30 &   911{,}20 & 1\,384{,}00 \\
+        \bottomrule
+    \end{tabular*}
+    \caption{Vnútorný rozklad času spracovania (v~ms) bez~réžie štartu
+             procesu na~zostavenie AST (\texttt{Ast.build}), statickú
+             analýzu (\texttt{Analysis.analyze}) a~samotný výpočet
+             (\texttt{Eval.evaluate}).}
+    \label{tab:perf-phases}
+\end{table}
+
+Na~110~úlohách PB111 spotrebuje v~CPythone zostavenie AST 6{,}6\,\%
+a~statická analýza 2{,}0\,\% času, zatiaľ čo 91{,}5\,\% tvorí behová
+interpretácia s~kontrolou pamäte. Pre~vyššiu réžiu štartu (približne
+180\,ms) je PyPy pomalší pri~krátkych behoch, no pri~teste
+\texttt{bytes\_limit\_06.c} zrýchľuje beh z~príkazového riadka
+5{,}1-krát (vo~fáze interpretácie v~jednom procese až 9{,}3-krát)
+a~pri~dávkovom spracovaní znižuje priemerný čas na~úlohu PB111
+z~50{,}2\,ms na~12{,}6\,ms. Paralelný beh v~CPythone na~16~jadrách
+vyhodnotil 27\,750~študentských riešení za~51{,}4\,s (v~\texttt{tinycc}
+za~18{,}4\,s). Pri~jednorazovom spustení z~príkazového riadka prebehli
+referenčné úlohy PB111 v~priemere za~0{,}06\,s pri~priamom spustení
+a~0{,}11\,s pri~archíve \texttt{zipapp} (najviac 0{,}6\,s), čo
+postačuje na~okamžitú spätnú väzbu vo~výučbe.

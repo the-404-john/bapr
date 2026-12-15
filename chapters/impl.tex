@@ -1,0 +1,460 @@
+% vim: spell spelllang=sk
+\chapter{Implementácia}
+Táto kapitola opisuje:
+\begin{itemize}
+    \item voľbu implementačného jazyka a~implementáciu fáz spracovania
+        programu a
+    \item implementáciu behového vyhodnocovania, pamäťového modelu
+        a~diagnostiky.
+\end{itemize}
+
+Projekt \texttt{tiny} je implementovaný v~jazyku
+Python~3.14~\cite{python:docs}, pričom zachováva spätnú kompatibilitu
+až po~verziu Python~3.10. Voľba programovacieho jazyka implementácie
+zohľadňovala znalosti študentov po~prvom ročníku na~FI~MUNI, aby sa
+v~kóde vedeli zorientovať, prípadne si ho upraviť podľa vlastných
+potrieb alebo využiť ako vzdelávací zdroj o~spúšťaní programov. Keďže
+projekt \texttt{tiny} zatiaľ predstavuje funkčný prototyp nástroja,
+a~nie konečný produkt, je dôležité overovať potenciálne problémy
+architektúry a~vykonávať rýchle zmeny návrhu. Preto v~tejto fáze nie
+je prioritou rýchlosť behu programu, ale rýchlosť vývoja implementácie,
+čomu najlepšie vyhovoval jazyk Python.
+
+Keďže kód interpreta má zohľadňovať úroveň študentov, implementácia
+sa vyhýba pokročilým konštrukciám Pythonu, ktoré študenti ešte
+nepoznajú. Z~tohto dôvodu sa napríklad chyby v~implementácii
+propagujú ako hodnoty namiesto výnimiek. Hoci sa v~kóde miestami
+objavujú aj pokročilejšie konštrukcie, cieľom bolo ich výskyt čo
+najviac minimalizovať.
+
+\section{Spracovanie programu}
+Vstupným bodom interpreta je súbor \archfile{tiny/src/tiny.py}, ktorý
+odovzdá argumenty príkazového riadka triede \texttt{CLI} zo~súboru
+\archfile{tiny/src/\allowbreak cli.py}. V~súbore
+\archfile{tiny/src/build.py} následne riadi prípravu programu pred
+jeho vyhodnotením trieda \texttt{Build}: načíta zdrojový súbor
+v~kódovaní UTF-8, zostaví AST volaním \texttt{Ast.build} a~overí ho
+statickou analýzou cez \texttt{Analysis.\allowbreak analyze}.
+
+\subsection{Lexikálny analyzátor}
+V~súbore \archfile{tiny/src/tokenizer.py} sa nachádza implementácia
+lexikálneho analyzátora.
+
+Na~začiatku uvedeného súboru je definovaná konštanta
+\texttt{SUPPORTED\_\allowbreak KEYWORDS}, ktorá predstavuje podmnožinu
+podporovaných kľúčových slov. Patria sem aj \texttt{assert} ako
+vstavaný príkaz a~\texttt{NULL} ako vstavaný výraz. Konštanta
+\texttt{KEYWORDS} následne zahŕňa podporované aj nepodporované kľúčové
+slová jazyka~C23~\cite{iso:c23} vrátane vstavaných kľúčových slov
+interpreta \texttt{tiny}. Napokon konštanta \texttt{\allowbreak PUNCTS}
+obsahuje zoznam podporovaných interpunkčných znakov.
+
+V~uvedenom súbore je okrem toho definovaná trieda \texttt{Tag}, ktorá
+vyjadruje kategóriu lexikálnych celkov. Patria sem identifikátory,
+kľúčové slová, interpunkčné znaky, číselné konštanty, jednoriadkové
+komentáre, viacriadkové komentáre a~koniec súboru. Trieda
+\texttt{Token} následne reprezentuje konkrétny celok. Uchováva si
+kategóriu, ktorej daná sekvencia znakov zodpovedá, začiatok a~koniec
+sekvencie, ako aj číslo riadka výskytu celku. Číslo riadka uľahčuje
+tvorbu výstižných chybových hlásení. Napokon súbor obsahuje triedu
+\texttt{Tokenizer}, ktorá zodpovedá lexikálnemu analyzátoru.
+
+Namiesto toho, aby lexikálny analyzátor naraz vygeneroval celú
+postupnosť lexikálnych celkov, produkuje ich postupne po~jednom.
+Na~postupné generovanie si musí uchovávať stav, konkrétne pozíciu
+v~zdrojovom kóde, od~ktorej má začať ďalší celok. Na~vygenerovanie
+jedného celku má analyzátor metódu \texttt{next}, ktorá vráti buď
+celok, alebo chybu. Chyba nastáva, ak spracovaná sekvencia znakov
+nezodpovedá žiadnej kategórii. Lexikálny analyzátor číta zdrojový kód
+len po~jednom znaku a~obsahuje interné metódy určené na~spracovanie
+jednotlivých kategórií lexikálnych celkov. Medzi tieto metódy patria
+\texttt{keyword\_or\_iden}, \texttt{punct}, \texttt{num\_lit},
+\texttt{line\_comment} a~\texttt{multi\_line\_comment}.
+
+\subsection{Syntaktický analyzátor}
+V~súbore \archfile{tiny/src/parser.py} je implementácia syntaktického
+analyzátora rozdelená medzi triedy \texttt{NumParser}
+a~\texttt{Parser}.
+
+Trieda \texttt{NumParser} spracováva celočíselné konštanty ako konečný
+stavový automat. Metóda \texttt{parse} podľa prefixu určí číselnú
+sústavu číselnej konštanty, metódou \texttt{fetch\_num} načíta hodnotu
+a~metódou \texttt{fetch\_\allowbreak suffix} spracuje prípadnú príponu
+typu. Metóda \texttt{num\_type} následne podľa definovaných veľkostí
+skalárnych typov jazyka~C v~súbore \archfile{tiny/src/limits.py}
+vyberie najmenší vyhovujúci typ a~vytvorí uzol \texttt{IntExpr} alebo
+pri~prekročení rozsahu typu vráti chybu.
+
+Trieda \texttt{Parser} prechádza postupnosť celkov bez~komentárov.
+Výrazy spracováva Prattov analyzátor~\cite{pratt:1973} riadený
+tabuľkou \texttt{BP}, ktorá operátorom priraďuje ľavú a~pravú väzbovú
+silu určujúcu ich prednosť aj asociativitu. Metóda \texttt{expr}
+prijíma minimálnu väzbovú silu a~najprv zavolá metódu
+\texttt{expr\_\allowbreak nud}, ktorá spracuje výrazy bez~ľavého
+operandu, ako sú identifikátory, literály, zátvorky, pretypovania,
+zložené literály a~prefixové operátory. Kým má nasledujúci operátor
+dostatočnú ľavú väzbovú silu, metóda \texttt{expr} odovzdáva zostavený
+podvýraz metóde \texttt{expr\_led}, ktorá vytvára uzly pre
+indexovanie, volania funkcií, prístup k~členom, postfixové operátory
+a~binárne či ternárne operácie.
+
+Ostatné konštrukcie analyzuje \texttt{Parser} rekurzívnym zostupom.
+Metóda \texttt{type\_pre} načíta prípadný kvalifikátor \ccode|const|
+a~základný typ, ktorý \texttt{ptr\_type} doplní o~úrovne ukazovateľov.
+Za~identifikátorom v~deklarácii spracováva metóda \texttt{type\_post}
+rozmery polí alebo parametre funkcie, zatiaľ čo samostatné mená typov
+bez~identifikátora skladá metóda \texttt{type\_name}. Na~analýzu typov
+nadväzujú metódy \texttt{decl} a~\texttt{stmt}, ktoré zostavujú uzly
+deklarácií a~príkazov pod~koreňom \texttt{TransUnitDecl}.
+
+\subsection{Abstraktný syntaktický strom}
+Implementácia uzlov AST sa nachádza v~súbore
+\archfile{tiny/src/nodes.py} a~samotná implementácia AST je v~súbore
+\archfile{tiny/src/tree.py}.
+
+V~súbore \archfile{tiny/src/nodes.py} je definovaná základná trieda
+\texttt{Node} reprezentujúca jeden uzol AST, z~ktorej dedia uzly pre
+jednotlivé kategórie konštrukcií jazyka: typy, výrazy, príkazy,
+deklarácie a~inicializácie. Z~týchto kategórií ďalej dedia uzly
+konkrétnych jazykových konštrukcií. Vo~výslednom AST sa potom
+vyskytujú už len uzly konkrétnych konštrukcií.
+
+% Štýl stromu hierarchie tried uzlov
+\forestset{
+    hierarchia/.style={
+        for tree={
+            font=\ttfamily\small, text=ctpLatteText,
+            text height=1.6ex, text depth=0.4ex,
+            edge={draw=ctpLatteOverlay2, thick},
+            l sep=5mm, s sep=4mm,
+        },
+        % Abstraktné triedy sú v~rámčeku
+        where n children=0{}{
+            draw=ctpLatteText, fill=ctpLatteMantle, thick,
+            rounded corners=2mm, inner xsep=2.5mm,
+        },
+        % Kategórie sú vedľa seba, ich konkrétne triedy pod sebou
+        where level=0{}{
+            folder, grow'=0,
+            if level=1{
+                s sep=0.5mm,
+                before typesetting nodes={child anchor=north},
+                edge path'={(!u.parent anchor) -- ++(0,-2.5mm)
+                            -| (.child anchor)},
+            }{
+                inner ysep=1.5pt,
+            },
+        },
+        % Koreň je v~strede nad prvou a~poslednou kategóriou
+        for root={
+            parent anchor=south,
+            before drawing tree={
+                x={(x("!1") + (min_x("!1") + max_x("!1"))/2
+                  + x("!l") + (min_x("!l") + max_x("!l"))/2)/2},
+            },
+        },
+    },
+    % Farba kategórie a~jej konkrétnych tried
+    kategoria/.style={draw=#1, for tree={text=#1}},
+}
+
+\begin{figure}[htbp]
+    \centering
+    \resizebox{\linewidth}{!}{%
+    \begin{forest}
+        hierarchia
+        [Node
+            [Type, kategoria=ctpLatteYellow
+                [VoidType] [NullType] [BoolType] [IntType] [PtrType]
+                [ArrType] [FunType] [EnumType] [StructType]
+            ]
+            [Expr, kategoria=ctpLatteSky
+                [IdenExpr] [NullExpr] [BoolExpr] [IntExpr] [ArrSubExpr]
+                [CallExpr] [MemberExpr] [CompoundExpr] [ParenExpr]
+                [ImplCastExpr] [CastExpr] [OpExpr] [CondExpr]
+                [CommaExpr] [SizeofExpr]
+            ]
+            [Init, kategoria=ctpLatteGreen
+                [InitList] [InitMember]
+            ]
+            [Decl, kategoria=ctpLatteBlue
+                [TransUnitDecl] [VarDecl] [ChainDecl] [FunDecl]
+                [EnumDecl] [StructDecl]
+            ]
+            [Stmt, kategoria=ctpLatteMauve
+                [AssertStmt] [CompoundStmt] [NullStmt] [ExprStmt]
+                [IfStmt] [ForStmt] [WhileStmt] [DoStmt] [BreakStmt]
+                [ContinueStmt] [ReturnStmt]
+            ]
+        ]
+    \end{forest}%
+    }
+    \caption{Hierarchia tried uzlov AST z~\archfile{tiny/src/nodes.py}.}
+    \label{fig:ast-hierarchy}
+\end{figure}
+
+\myref{Obrázok}{fig:ast-hierarchy} zachytáva len dedičnosť medzi
+triedami uzlov, nie však spôsob, akým sú uzly vo~výslednom strome
+navzájom prepojené. Každý uzol si uchováva svojich potomkov
+v~atribútoch.
+
+V~súbore \archfile{tiny/src/tree.py} je potom definovaná trieda
+\texttt{Ast}, ktorá si pri~inicializácii ukladá zdrojový kód programu.
+Táto trieda obsahuje metódu \texttt{build}, ktorá po~zavolaní zostaví
+celý strom. Metóda vygeneruje všetky lexikálne celky pomocou
+lexikálneho analyzátora, uloží si ich a~prostredníctvom syntaktického
+analyzátora vytvorí koreň stromu, ktorý si inštancia AST následne
+uloží.
+
+Pre nasledujúci program:
+\begin{program}
+int main(void) {
+    int x = 0;
+    return x + 1;
+}
+\end{program}
+vytvorí syntaktický analyzátor strom zobrazený
+na~\myref{obrázku}{fig:ast-example}. Tento strom ešte neobsahuje uzly
+\texttt{ImplCastExpr} reprezentujúce implicitné konverzie; tie
+do~stromu dopĺňa až statická analýza.
+
+% Štýl stromu ukážkového programu
+\forestset{
+    ukazka/.style={
+        for tree={
+            font=\ttfamily\small, align=center,
+            draw, thick, fill=ctpLatteMantle, rounded corners=2mm,
+            inner xsep=2mm, inner ysep=1mm,
+            edge={draw=ctpLatteOverlay2, thick},
+            parent anchor=south, child anchor=north,
+            l sep=9mm, s sep=4mm,
+        },
+    },
+    % Farba uzla podľa kategórie ako v~hierarchii tried
+    typ/.style={draw=ctpLatteYellow, text=ctpLatteYellow},
+    vyraz/.style={draw=ctpLatteSky, text=ctpLatteSky},
+    dekl/.style={draw=ctpLatteBlue, text=ctpLatteBlue},
+    prikaz/.style={draw=ctpLatteMauve, text=ctpLatteMauve},
+    % Hrana je označená atribútom rodiča, v~ktorom je potomok uložený.
+    % Označenie je~bližšie k~potomkovi, aby sa~označenia súrodencov
+    % neprekrývali.
+    atribut/.style={
+        edge label={node[
+            pos=0.7, fill=white, inner sep=1pt,
+            font=\ttfamily\scriptsize, text=ctpLatteOverlay2,
+        ]{#1}},
+    },
+    % Vybrané atribúty uzla pod názvom jeho triedy
+    hodnota/.style={
+        content/.wrap value={##1\\{\scriptsize #1}},
+    },
+}
+
+\begin{figure}[htbp]
+    \centering
+    \begin{forest}
+        ukazka
+        [TransUnitDecl, dekl
+            [FunDecl, dekl, atribut={decls[0]},
+             hodnota={iden = \textquotedbl{}main\textquotedbl{}}
+                [FunType, typ, hodnota={params = []}, atribut=fun\_type
+                    [IntType, typ, hodnota={int\_type = Int.int},
+                     atribut=ret\_type]
+                ]
+                [CompoundStmt, prikaz, atribut=body
+                    [VarDecl, dekl, atribut={items[0]},
+                     hodnota={iden = \textquotedbl{}x\textquotedbl{}}
+                        [IntType, typ, hodnota={int\_type = Int.int},
+                         atribut=var\_type]
+                        [IntExpr, vyraz, hodnota={val = 0}, atribut=init]
+                    ]
+                    [ReturnStmt, prikaz, atribut={items[1]}
+                        [OpExpr, vyraz, hodnota={op = Bin.add},
+                         atribut=expr
+                            [IdenExpr, vyraz, atribut={exprs[0]},
+                             hodnota={iden = \textquotedbl{}x\textquotedbl{}}]
+                            [IntExpr, vyraz, hodnota={val = 1},
+                             atribut={exprs[1]}]
+                        ]
+                    ]
+                ]
+            ]
+        ]
+    \end{forest}
+    \caption{AST ukážkového programu vytvorený syntaktickým
+             analyzátorom. Hrany sú označené atribútom rodiča,
+             v~ktorom je potomok uložený; v~uzloch sú uvedené len
+             vybrané atribúty.}
+    \label{fig:ast-example}
+\end{figure}
+
+\subsection{Statická analýza}
+Súbor \archfile{tiny/src/analysis.py} obsahuje implementáciu statickej
+analýzy a~súbor \archfile{tiny/src/norm.py} implementáciu špeciálne
+zameranú na~verifikáciu a~výpočet konštantných výrazov.
+
+V~súbore \archfile{tiny/src/analysis.py} sa nachádza trieda
+\texttt{Analysis}, ktorá zastrešuje hlavnú logiku statickej analýzy.
+Statická analýza prechádza uzly AST do~hĺbky, teda od~koreňa až
+po~listy, a~priebežne si uchováva kontext o~navštívených uzloch.
+Na~overovanie jednotlivých uzlov využíva štruktúru inšpirovanú
+návrhovým vzorom návštevník (angl.~\emph{visitor
+pattern})~\cite{gamma:1994, nystrom:2021}, pričom
+pre každý typ uzla definuje v~triede \texttt{Analysis} samostatnú
+metódu s~príslušnými verifikačnými pravidlami.
+
+Kontext rozsahu platných identifikátorov si statická analýza uchováva
+v~atribútoch \texttt{scope} a~\texttt{struct\_scope}. Atribút
+\texttt{struct\_scope} uchováva kontext o~deklaráciách premenných
+pri~definovaní štruktúry. Na~druhej strane atribút \texttt{scope}
+reprezentuje už celkový rozsah premenných, konštánt a~funkcií programu
+v~rámci daného uzla. Oba atribúty sú inštanciami triedy
+\texttt{Scope}, ktorá je definovaná v~tom istom súbore ako trieda
+\texttt{Analysis}. Trieda \texttt{Scope} overuje, či už bol
+identifikátor deklarovaný, či už bol definovaný typ štruktúry alebo
+enumeračných konštánt, či si zodpovedajú všetky deklarácie funkcií
+s~rovnakým identifikátorom a~či žiadna funkcia nebola definovaná viac
+než raz.
+
+Statická analýza ďalej sleduje, či je aktuálny uzol vo~funkcii,
+v~cykle alebo v~definícii štruktúry, prípadne či sa nachádza
+v~kontexte vyžadujúcom konštantný výraz. Všetky tieto kontextové stavy
+reprezentujú pravdivostné atribúty uvedené v~inicializácii triedy
+\texttt{Analysis}. Okrem toho eviduje identifikátory všetkých
+zavolaných funkcií a~overuje, či má každé volanie funkcie popri
+deklarácii aj definíciu.
+
+Súčasťou verifikácie výrazov je typová kontrola, na~ktorú slúži trieda
+\texttt{Result}, ktorá je takisto definovaná v~súbore
+\archfile{tiny/src/analysis.py}. Táto trieda si uchováva výraz, jeho
+dátový typ a~logickú hodnotu určujúcu, či výraz predstavuje l-hodnotu
+alebo r-hodnotu. Zároveň realizuje implicitné typové konverzie
+prostredníctvom metód \texttt{to\_int}, \texttt{to\_bool},
+\texttt{to\_rval} a~\texttt{cast}. V~prípade úspešnej konverzie tieto
+metódy vracajú novú inštanciu triedy \texttt{Result} reprezentujúcu
+konvertovaný výraz, zatiaľ čo pri~neúspechu vrátia chybu. Súčasťou
+triedy sú aj interné pomocné metódy, ktoré overujú prípustnosť
+konverzie výrazu na~cieľový dátový typ.
+
+Vyhodnocovanie konštantných výrazov pred behom programu zabezpečuje
+trieda \texttt{Norm} v~súbore \archfile{tiny/src/norm.py}, ktorá
+využíva zdieľanú aritmetiku triedy \texttt{Arith}. Metóda \texttt{fold}
+vyčísli celočíselný konštantný výraz, napríklad rozmer poľa alebo
+hodnotu enumeračnej konštanty, a~metódou \texttt{to\_int\_expr} ho
+nahradí uzlom \texttt{IntExpr}. Ak pri~výpočte nastane nedefinované
+správanie, program je zamietnutý chybou. Metóda \texttt{static\_init}
+zároveň overuje konštantnosť inicializátorov globálnych a~statických
+premenných. Pri~normalizácii inicializačných zoznamov pomáhajú triedy
+\texttt{Cursor} a~\texttt{ElemCursor} zo~súboru
+\archfile{tiny/src/\allowbreak cursor.py}, ktoré sledujú pozíciu
+v~prvkoch polí a~členoch štruktúr.
+
+\section{Vyhodnotenie programu}
+Po~ukončení statickej analýzy preberá upravený AST behová časť
+interpreta, ktorá vykonáva výpočet programu, spravuje pamäť objektov
+a~kontroluje vznik nedefinovaného správania.
+
+\subsection{Interpretácia programu}
+V~súbore \archfile{tiny/src/eval.py} implementuje vyhodnocovanie AST
+trieda \texttt{Eval}. Dedí pritom z~triedy \texttt{Arith}
+zo~súboru \archfile{tiny/src/arith.py}, ktorá realizuje celočíselné
+aritmetické, relačné a~bitové operácie podľa pravidiel jazyka~C.
+
+Vstupná metóda \texttt{evaluate} skompletizuje behové typy štruktúr,
+spracuje globálne deklarácie a~zavolá funkciu \ccode|main|.
+Prechádzanie uzlov rozdeľuje trieda \texttt{Eval} medzi metódy
+\texttt{expr}, \texttt{stmt} a~\texttt{decl}. Skoky v~toku riadenia
+reprezentujú triedy \texttt{Break}, \texttt{Continue} a~\texttt{Return}
+odvodené od~triedy \texttt{Control}, ktoré zachytávajú obslužné metódy
+cyklov a~tela funkcie \texttt{fun\_body}. Rozsahy platnosti a~životnosť
+objektov spravuje trieda \texttt{Scope} zo~súboru
+\archfile{tiny/src/scope.py} pomocou rámcov \texttt{Frame}: pri
+opustení bloku, návrate z~funkcie alebo dokončení úplného výrazu
+označí príslušné lokálne či dočasné objekty za~mŕtve.
+
+\subsection{Reprezentácia l-hodnôt}
+Súbor \archfile{tiny/src/memory.py} implementuje pamäťový model
+a~reprezentáciu l-hodnôt. Každý objekt predstavuje inštancia triedy
+\texttt{MemBlock} (s~aliasom \texttt{LVal}), ktorá uchováva behový typ
+\texttt{val\_type}, úložisko \texttt{bytes}, odkaz na~koreňový blok
+\texttt{root}, bajtový posun \texttt{offset} a~príznak platnosti
+\texttt{is\_alive}. Úložisko \texttt{Bytes} tvorí dvojica zoznamov
+\texttt{data} a~\texttt{meta}. Prvkom \texttt{data} je buď číselný
+bajt, alebo štruktúra \texttt{PtrByte} s~odkazom na~cieľový objekt,
+kým \texttt{meta} eviduje stav bajtu hodnotou
+\texttt{Flag} (\texttt{uninit}, \texttt{init} alebo \texttt{poison}
+pre výplňové bajty).
+
+Prístup k~podobjektu vytvára metódou \texttt{view} nový
+\texttt{MemBlock} zdieľajúci rovnaké úložisko aj odkaz na~koreňový
+blok. Metódy čítania a~zápisu (\texttt{get}, \texttt{set},
+\texttt{get\_\allowbreak sub\_\allowbreak mem},
+\texttt{set\_\allowbreak sub\_\allowbreak mem}) pred každým prístupom
+overujú, či objekt nezanikol, či prístup leží v~jeho hraniciach a~či
+požadovaný typ zodpovedá uloženému typu, pričom čítanie
+neinicializovaného alebo výplňového bajtu vráti chybu.
+
+\subsection{Reprezentácia r-hodnôt}
+Reprezentáciu r-hodnôt definuje súbor \archfile{tiny/src/value.py}
+pomocou základnej triedy \texttt{Val} (s~aliasom \texttt{RVal}) a~jej
+piatich podtried. Skalárne hodnoty zastupujú triedy \texttt{BoolVal},
+\texttt{IntVal} a~\texttt{PtrVal}, pričom \texttt{PtrVal} uchováva buď
+\texttt{None} pre nulový ukazovateľ, alebo dvojicu cieľového bloku
+\texttt{MemBlock} a~bajtového posunu.
+
+Zložené r-hodnoty reprezentujú triedy \texttt{ArrVal}
+a~\texttt{StructVal}, ktoré ukladajú prvky poľa do~zoznamu a~členy
+štruktúry do~slovníka. Neinicializované skalárne podčasti sú v~nich
+vyjadrené hodnotou \texttt{None}, čo umožňuje kopírovať čiastočne
+inicializované štruktúry bez~okamžitej chyby so~zachovaním stavu
+jednotlivých bajtov.
+
+\subsection{Typový systém}
+Súbor \archfile{tiny/src/limits.py} definuje počet bitov v~bajte,
+veľkosť ukazovateľa, predvolenú znamienkovosť a~veľkosti jednotlivých
+celočíselných typov, ktoré sú predvolene nastavené pre 64-bitové
+prostredie (32-bitový typ \ccode|int| a~64-bitový typ \ccode|long| aj
+ukazovatele). Prevod uzlov typov z~AST do~textového zápisu pre chybové
+hlásenia a~krokovací výpis zabezpečuje funkcia \texttt{type\_text}
+v~súbore \archfile{tiny/src/type\_text.py}.
+
+Súbor \archfile{tiny/src/value\_type.py} implementuje behovú
+hierarchiu typov odvodenú od~triedy \texttt{ValType}. Každý objektový typ si
+ukladá veľkosť \texttt{size} a~zarovnanie \texttt{align}, pričom
+trieda \texttt{StructValType} pri~kompletizácii štruktúry vypočíta
+bajtové posuny členov a~celkovú veľkosť vrátane výplňových bajtov.
+Funkcie \texttt{val\_type\_eq}
+a~\texttt{val\_\allowbreak type\_\allowbreak contains} následne slúžia
+na~porovnávanie behových typov a~na~overovanie, či sa na~danom bajtovom
+posune objektu nachádza podobjekt požadovaného typu.
+
+Prevody medzi l-hodnotami (\texttt{MemBlock}) a~r-hodnotami
+(\texttt{Val}) zabezpečuje v~súbore \archfile{tiny/src/convert.py}
+trieda \texttt{Convert}. Metóda \texttt{to\_mem} rozkladá r-hodnotu
+na~bajty v~poradí \emph{little-endian}, ukazovatele rozpisuje na~prvky
+\texttt{PtrByte} a~výplňové miesta štruktúr označuje príznakom
+\texttt{Flag.\allowbreak poison}. Opačná metóda \texttt{to\_val}
+skladá z~bajtov inštanciu \texttt{Val} a~pri~znamienkových číslach
+rekonštruuje záporné hodnoty z~dvojkového doplnkového kódu.
+
+\subsection{Chybové hlásenia}
+Súbor \archfile{tiny/src/error.py} definuje triedu \texttt{ErrorCode}
+s~chybovými kódmi \texttt{E001} až~\texttt{E050}, mapovanie
+\texttt{EXIT\_CODES} na~návratové kódy procesu a~triedu
+\texttt{Error}. Keďže v~nižších vrstvách vznikajú chyby bez~znalosti
+uzla AST, metóda \texttt{at} pri~propagácii chyby priradí lexikálny
+celok najbližšieho nadradeného uzla. Metódy \texttt{render}
+a~\texttt{snippet} následne naformátujú výpis s~číslom riadka, stĺpcom
+a~zvýrazneným úsekom zdrojového kódu, pričom funkcia
+\texttt{use\_color} zapína farebný výstup len pri~výpise do~terminálu
+bez~nastavenej premennej \texttt{NO\_COLOR}.
+
+\subsection{Výpis výpočtu}
+Krokovací výpis implementuje trieda \texttt{Trace} v~súbore
+\archfile{tiny/src/trace.py}. Metódami \texttt{call}, \texttt{init},
+\texttt{assign} a~\texttt{ret} vypisuje na~chybový výstup volania
+funkcií, inicializácie, priradenia a~návraty spolu s~číslom riadka
+a~hĺbkou volania. Metóda \texttt{text} pritom rekonštruuje zápis
+výrazu zo~stromu AST s~vynechaním uzlov \texttt{ImplCastExpr} a~metóda
+\texttt{val} formátuje hodnoty vrátane symbolických ciest ukazovateľov
+k~cieľovým premenným a~podobjektom.

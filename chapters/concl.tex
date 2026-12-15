@@ -1,0 +1,56 @@
+% vim: spell spelllang=sk
+\chapter{Záver}
+Táto kapitola opisuje:
+\begin{itemize}
+    \item zhrnutie dosiahnutých výsledkov a~prínosu práce a
+    \item možnosti ďalšieho rozvoja interpreta \texttt{tiny}.
+\end{itemize}
+
+\section{Prínos práce}
+Cieľom tejto bakalárskej práce bol návrh a~implementácia interpreta
+\texttt{tiny} pre podmnožinu štandardu jazyka~C23 používanú vo~výučbe
+predmetu PB111 na~FI~MUNI. Všetky fázy spracovania~-- lexikálna,
+syntaktická a~statická analýza aj stromové vyhodnocovanie AST~-- boli
+implementované ručne v~jazyku Python bez~externých závislostí.
+Navrhnutý pamäťový model kontroluje efektívne typy, inicializáciu
+jednotlivých bajtov, pôvod ukazovateľov a~životnosť objektov. Spolu
+s~krokovacím výpisom v~režime \texttt{tiny debug} poskytuje študentom
+zrozumiteľnú diagnostiku chýb a~čitateľný zdrojový kód využiteľný
+pri~štúdiu spracovania programovacích jazykov.
+
+Diferenciálne testovanie voči doterajšiemu nástroju \texttt{tinycc}
+a~prekladačom GCC a~Clang so~zapnutými sanitizérmi preukázalo prínos
+zvoleného návrhu. Na~13~validačných kolekciách interpret uspel
+na~všetkých 2\,153~testoch podporovanej podmnožiny (oproti
+1\,700~testom v~\texttt{tinycc}), pričom pokryl aj 71{,}1\,\% platných
+programov v~C99, ktoré \texttt{tinycc} odmietal. Na~193~podporovaných
+testoch nedefinovaného správania odhalil \texttt{tiny} 97{,}4\,\%
+porušení, čím prekonal \texttt{tinycc} (34{,}7\,\%) aj sanitizéry
+prekladačov GCC (64{,}2\,\%) a~Clang (67{,}9\,\%). Pri~overení
+na~29\,518~referenčných a~študentských riešeniach z~predmetu PB111
+nedošlo k~žiadnemu internému zlyhaniu, implementovaná syntax pokryla
+100\,\% konštrukcií v~akceptovaných študentských úlohách (90{,}3\,\%
+úspešnosť mimo úloh so~surovými bajtovými alokátormi) a~interpret
+odhalil vyše tisíc prípadov skrytého nedefinovaného správania
+prehliadnutých pôvodným hodnotením. Priame spustenie v~CPythone
+spracovalo všetky aktívne kolekcie za~70{,}61\,s a~referenčné úlohy
+PB111 v~priemere pod 0{,}12\,s na~úlohu, čo postačuje na~interaktívnu
+spätnú väzbu vo~výučbe.
+
+\section{Možnosti ďalšieho rozvoja}
+Na~aktuálnu implementáciu možno nadviazať viacerými rozšíreniami:
+\begin{itemize}
+    \item doplnením dynamickej alokácie pamäte (\ccode|malloc|,
+        \ccode|free|), kontroly únikov pamäte a~podpory vlastných
+        bajtových alokátorov pre úlohy zo~záverečných týždňov semestra,
+    \item rozšírením jazyka o~typ \ccode|union|, znakové a~reťazcové
+        literály, typy s~pohyblivou rádovou čiarkou, ukazovatele
+        na~funkcie, príkaz \ccode|switch|, aliasy \ccode|typedef|
+        a~vlastný preprocesor,
+    \item sprísnením kontroly hraníc ukazovateľov medzi členmi tej
+        istej štruktúry a~doplnením zostávajúcich okrajových kontrol
+        statickej analýzy a
+    \item rozšírením režimu \texttt{tiny debug} o~interaktívne
+        krokovanie a~integráciou nástroja do~hodnotiaceho systému
+        predmetu PB111.
+\end{itemize}

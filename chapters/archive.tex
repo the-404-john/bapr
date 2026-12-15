@@ -1,0 +1,126 @@
+% vim: spell spelllang=sk
+\chapter{Archív s~implementáciou}
+\label{ch:archive}
+Táto príloha opisuje:
+\begin{itemize}
+    \item súbory a~adresáre zastúpené v~archíve práce a
+    \item spôsob spustenia implementácie.
+\end{itemize}
+
+\section{Štruktúra archívu}
+Priložený archív obsahuje zdrojový kód interpreta \texttt{tiny},
+dokumentáciu, súbory na~zostavenie a~testy. Jeho štruktúra je
+nasledujúca:
+\begin{itemize}
+    \item \archfile{tiny/README.md}~-- základný prehľad projektu,
+        jeho cieľov a~rozloženia súborov;
+    \item \archfile{tiny/INSTALL.md}~-- podrobný návod na~zostavenie,
+        inštaláciu a~konfiguráciu interpreta;
+    \item \archfile{tiny/LICENSE.md}~-- text licencie MIT;
+    \item \archfile{tiny/makefile}~-- pravidlá pre nástroj GNU~make
+        na~zostavenie, inštaláciu a~kontrolu zdrojového kódu;
+    \item \archfile{tiny/pyproject.toml}~-- metadáta projektu
+        a~konfigurácia vývojových nástrojov;
+    \item \archfile{tiny/src/}~-- adresár so~zdrojovými kódmi
+        interpreta:
+        \begin{itemize}
+            \item \texttt{tiny.py}~-- vstupný bod programu;
+            \item \texttt{cli.py}~-- spracovanie argumentov
+                príkazového riadka;
+            \item \texttt{build.py}~-- načítanie vstupného súboru,
+                zostavenie AST a~spustenie statickej analýzy;
+            \item \texttt{error.py}~-- definície chybových kódov,
+                návratových hodnôt a~formátovanie chybových hlásení;
+            \item \texttt{limits.py}~-- definície veľkostí dátových
+                typov a~predvolenej znamienkovosti (ABI);
+            \item \texttt{tokenizer.py}~-- lexikálny analyzátor;
+            \item \texttt{parser.py}~-- syntaktický analyzátor;
+            \item \texttt{tree.py}~-- AST;
+            \item \texttt{nodes.py}~-- uzly AST;
+            \item \texttt{analysis.py}~-- statická a~typová analýza;
+            \item \texttt{norm.py}~-- vyhodnocovanie a~overovanie
+                konštantných výrazov počas statickej analýzy;
+            \item \texttt{cursor.py}~-- pomocná trieda na~prechádzanie
+                prvkov polí a~členov štruktúr pri~inicializačných
+                zoznamoch;
+            \item \texttt{eval.py}~-- interpret AST;
+            \item \texttt{arith.py}~-- celočíselné aritmetické
+                a~bitové operácie s~detekciou nedefinovaného
+                správania;
+            \item \texttt{scope.py}~-- správa globálneho rámca,
+                statických objektov a~zásobníkových rámcov za~behu
+                programu;
+            \item \texttt{memory.py}~-- reprezentácia l-hodnôt;
+            \item \texttt{value.py}~-- reprezentácia r-hodnôt;
+            \item \texttt{value\_type.py}~-- behová reprezentácia
+                dátových typov;
+            \item \texttt{convert.py}~-- prevody medzi
+                reprezentáciami l-hodnôt a~r-hodnôt;
+            \item \texttt{type\_text.py}~-- prevod dátových typov
+                do~textovej podoby;
+            \item \texttt{trace.py}~-- formátovanie a~výpis priebehu
+                výpočtu v~režime \texttt{tiny debug};
+        \end{itemize}
+    \item \archfile{tiny/test/}~-- adresár s~testami a~nástrojom
+        na~ich spúšťanie:
+        \begin{itemize}
+            \item \texttt{basic/}~-- základná kolekcia testov
+                jazyka~C23 (overenie prekladu, behu, vstavaných
+                konštrukcií a~detekcie nedefinovaného správania);
+            \item \texttt{debug/}~-- ukážkové programy na~manuálnu
+                kontrolu chybových hlásení a~výpisov režimu
+                \texttt{debug};
+            \item \texttt{limit/}~-- platné programy v~jazyku~C
+                presahujúce obmedzenia podporovanej podmnožiny
+                interpreta;
+            \item \texttt{regres/}~-- regresné testy porovnávajúce
+                správanie s~nástrojom
+                \texttt{tinycc}~\cite{matousek:tinycc};
+            \item \texttt{simple/}~-- menšie programy overujúce
+                korektný priebeh výpočtu za~behu;
+            \item \texttt{test.py}~-- skript na~automatické spúšťanie
+                testov;
+            \item \texttt{README.md}~-- opis štruktúry testov, ich
+                konfigurácie a~spôsobu spustenia.
+        \end{itemize}
+\end{itemize}
+
+
+\section{Spustenie implementácie}
+\label{sec:archive-build}
+Implementácia interpreta \texttt{tiny} vyžaduje interpret jazyka Python
+vo~verzii 3.10 alebo novšej a~na~svoje spustenie nevyžaduje žiadne
+externé knižnice. Na~rýchle spustenie implementácie je možné použiť
+príkaz \texttt{python3 tiny/src/tiny.py}. Na~pohodlnejšie spúšťanie
+v~prostredí operačného systému Linux je možné zabaliť interpret
+\texttt{tiny} do~jediného spustiteľného súboru pomocou modulu
+\texttt{zipapp}~\cite{python:zipapp} a~súboru
+\archfile{tiny/makefile}. Súbor
+\archfile{tiny/makefile} poskytuje na~zostavenie a~inštaláciu
+interpreta nasledujúce ciele:
+\begin{itemize}
+    \item \texttt{make build}~-- zostaví spustiteľný súbor do~adresára
+        \texttt{tiny/dist/},
+    \item \texttt{make install}~-- zostaví spustiteľný súbor do~adresára
+        \texttt{tiny/dist/} a~nainštaluje ho do~adresára
+        \texttt{\textasciitilde/.local/bin/} pod~názvom \texttt{tiny},
+    \item \texttt{make uninstall}~-- odstráni nainštalovaný súbor
+        interpreta,
+    \item \texttt{make clean}~-- odstráni vygenerované súbory
+        a~adresáre, ktoré vznikli pri~zostavovaní spustiteľného súboru.
+\end{itemize}
+
+Cieľový adresár inštalácie možno zmeniť parametrom \texttt{PREFIX},
+napríklad príkazom \texttt{make install PREFIX=/usr/local}. Ak má
+zostavený súbor využívať interpret \texttt{pypy3}~\cite{bolz:2009}
+namiesto predvoleného \texttt{python3}, stačí pri~zostavení alebo
+inštalácii
+zadať parameter \texttt{PYPY=1}, napríklad \texttt{make install PYPY=1}.
+Pri~odinštalovaní je potrebné uviesť rovnakú hodnotu \texttt{PREFIX}
+ako pri~inštalácii.
+
+Okrem samotného zostavenia obsahuje \archfile{tiny/makefile} aj cieľ
+\texttt{make check}, ktorý vo~virtuálnom prostredí \texttt{.venv}
+spúšťa statické kontroly zdrojového kódu pomocou nástrojov
+\texttt{ruff}, \texttt{mypy} a~\texttt{codespell} (tento cieľ vyžaduje
+moduly \texttt{pip}, \texttt{venv} a~prístup na~internet).

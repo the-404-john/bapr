@@ -1,0 +1,159 @@
+% vim: spell spelllang=sk
+
+% Output of the command line in a light terminal (Catppuccin Latte): a line
+% with a command starts with `$` and is bold green, the text between @...@
+% is red, as tiny prints it in a terminal. The box spans the text width,
+% which holds 66 characters.
+\definecolor{ctpLatteRed}{HTML}{D20F39}
+\definecolor{ctpLatteSurface1}{HTML}{BCC0CC}
+\lstdefinestyle{terminal}{
+    basicstyle=\ttfamily\small\color{ctpLatteText},
+    columns=fullflexible,
+    keepspaces=true,
+    upquote=true,
+    moredelim=**[is][\color{ctpLatteRed}]{@}{@},
+    moredelim=**[l][\bfseries\color{ctpLatteGreen}]{\$},
+}
+
+% Environment for terminal output, a box which does not break over pages.
+% It is drawn by one \fcolorbox; the frame and backgroundcolor of
+% listings paint every line apart and viewers show thin gaps between them.
+\newsavebox{\terminalbox}
+\lstnewenvironment{terminal}
+    {\trivlist\item\relax
+     \setlength{\fboxsep}{6pt}\setlength{\fboxrule}{0.4pt}%
+     \setbox\terminalbox\hbox\bgroup
+     \minipage{\dimexpr\linewidth-2\fboxsep-2\fboxrule\relax}%
+     \lstset{style=terminal, aboveskip=0pt, belowskip=0pt}}
+    {\endminipage\egroup
+     \fcolorbox{ctpLatteSurface1}{white}{\usebox{\terminalbox}}%
+     \endtrivlist}
+
+\chapter{Používateľská príručka}
+Táto príloha opisuje:
+\begin{itemize}
+    \item ovládanie interpreta a
+    \item očakávaný výstup interakcie s~interpretom \texttt{tiny}.
+\end{itemize}
+
+Interpret \texttt{tiny} sa ovláda prostredníctvom príkazového riadka.
+Podporuje základné režimy overenia, spustenia a~ladenia
+zdrojového kódu zapísaného vo~vstupnom súbore \texttt{<file.c>}.
+
+\begin{table}[ht]
+    \centering
+    \begin{tabularx}{\linewidth}{@{}lX@{}}
+        \toprule
+        \textbf{Príkaz} & \textbf{Účel} \\
+        \midrule
+        \texttt{tiny help}           & Zobrazí návod a~zoznam podporovaných príkazov.\\
+        \texttt{tiny check <file.c>} & Overí správnosť programu statickou analýzou.\\
+        \texttt{tiny <file.c>}       & Interpretuje program.\\
+        \texttt{tiny debug <file.c>} & Interpretuje program s~výpisom výrazov.\\
+        \bottomrule
+    \end{tabularx}
+    \caption{Prehľad príkazov interpreta \texttt{tiny}.}
+    \label{tab:prikazy-tiny}
+\end{table}
+
+Ak príkaz zlyhá, interpret vypíše chybové hlásenie na~štandardný
+chybový výstup (\texttt{stderr}) a~skončí s~návratovým kódom
+zodpovedajúcim príslušnej chybe. Pri~úspešnom vykonaní príkazov
+\texttt{tiny help} a~\texttt{tiny check} je návratový kód programu
+\texttt{0}, zatiaľ čo príkazy \texttt{tiny <file.c>}
+a~\texttt{tiny debug <file.c>} skončia s~návratovou hodnotou funkcie
+\ccode|main| interpretovaného programu. V~prípade príkazu
+\texttt{tiny help} sa na~štandardný výstup (\texttt{stdout}) navyše
+vypíše text návodu. Pri~príkaze \texttt{tiny debug} sa v~prípade úspešného
+spracovania programu najskôr vypíše priebeh vyhodnocovania výrazov,
+a~ak počas behu dôjde k~chybe, na~záver sa zobrazí príslušné chybové
+hlásenie. Ak interpret dostane na~príkazovom riadku neplatné alebo
+neúplné argumenty, najprv vypíše rovnaký návod ako pri~príkaze
+\texttt{tiny help} a~následne zobrazí chybové hlásenie.
+
+Príklady v~tejto prílohe zobrazujú výstup tak, ako ho vypíše
+terminál. Tučne zvýraznený riadok začínajúci sa znakom \texttt{\$}
+obsahuje zadaný príkaz a~za~ním nasleduje jeho výstup. Chybové
+hlásenie interpret v~termináli zvýrazní červenou farbou.
+
+Príkaz \texttt{tiny help} vypíše návod na~použitie interpreta:
+\begin{terminal}
+$ tiny help
+Usage:
+    tiny       <file.c> Execute program
+    tiny check <file.c> Perform static analysis
+    tiny debug <file.c> Execute program and trace steps
+    tiny help           Print this message
+
+Arguments:
+    <file.c>            Path to source file (must end in .c)
+\end{terminal}
+
+Ak vstupný súbor nemá príponu \texttt{.c}, interpret vypíše rovnaký
+návod, za~ním chybové hlásenie a~skončí s~návratovým kódom
+\texttt{1}:
+\begin{terminal}
+$ tiny file
+Usage:
+    tiny       <file.c> Execute program
+    tiny check <file.c> Perform static analysis
+    tiny debug <file.c> Execute program and trace steps
+    tiny help           Print this message
+
+Arguments:
+    <file.c>            Path to source file (must end in .c)
+
+@error[E001]: invalid command-line usage: `file` is not a `.c` file@
+\end{terminal}
+
+Nasledujúci program uložený v~súbore \texttt{file.c} používa
+nedeklarovanú premennú \texttt{x}:
+\begin{program}
+int main(void) {
+    return x + 1;
+}
+\end{program}
+
+Chybu odhalí statická analýza ešte pred spustením programu. Hlásenie
+uvádza kód a~opis chyby.
+\begin{terminal}
+$ tiny check file.c
+@error[E012]: undeclared identifier@
+ --> file.c:2:12
+  |
+2 |     return x + 1;
+  |            @^ `x` is not declared in this scope@
+$ echo $?
+12
+\end{terminal}
+Rovnaké hlásenie vypíšu aj príkazy \texttt{tiny file.c}
+a~\texttt{tiny debug file.c}, pretože interpret program pred
+spustením vždy overí statickou analýzou.
+
+Po~úprave programu na~nasledujúci tvar
+\begin{program}
+int add(int a, int b) {
+    return a + b;
+}
+
+int main(void) {
+    int x = 1;
+    int y = add(x, 2);
+    assert(y == 3);
+    return 0;
+}
+\end{program}
+príkazy \texttt{tiny check file.c} a~\texttt{tiny file.c} nevypíšu
+žiadny výstup a~skončia s~návratovým kódom \texttt{0}. Príkaz
+\texttt{tiny debug file.c} vypíše priebeh výpočtu:
+\begin{terminal}
+$ tiny check file.c
+$ tiny file.c
+$ tiny debug file.c
+[    5 ] d:0  main()
+[    6 ] d:1  x = 1                                    <=> 1
+[    7 ] d:1  add(1, 2)
+[    2 ] d:2  return a + b                             <=> 3
+[    7 ] d:1  y = add(x, 2)                            <=> 3
+[    9 ] d:1  return 0                                 <=> 0
+\end{terminal}

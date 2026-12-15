@@ -1,0 +1,62 @@
+% vim: spell spelllang=sk
+\chapter{Úvod}
+Jednou z~hlavných výziev pre~študentov prvého ročníka na~Fakulte
+informatiky Masarykovej univerzity (ďalej len FI~MUNI) je
+programovanie. Konkrétne ide o~vypracovávanie domácich úloh v~predmete
+PB111:~Princípy nízkoúrovňového programovania (ďalej len
+PB111)~\cite{pb111:2026}. Tento predmet je zameraný na~výučbu syntaxe
+a~základných konceptov jazyka~C, ako aj pokročilejších konceptov,
+akými sú správa pamäte, alokátory a~algoritmy. Nemalá časť nových
+študentov má pred nástupom na~fakultu len minimálne až žiadne
+skúsenosti s~programovaním. Prechod od~začiatočníka, ktorý dokáže
+napísať len základný spustiteľný program, k~pokročilejšiemu
+programátorovi schopnému správne spravovať pamäť programu predstavuje
+výrazný rozdiel v~zručnosti. Zároveň samotný jazyk~C umožňuje
+neskúsenému programátorovi vytvárať veľa chýb bez~ich dostatočnej
+detekcie. Vyplýva to zo~samotnej podstaty jazyka~C~-- korektnosť
+programu je zodpovednosťou programátora. Existujú síce nástroje, ktoré
+pomáhajú pri~detekcii chýb správy pamäte~\cite{serebryany:2012,
+clang:manual}, no začiatočníkom neposkytujú dostatočne zrozumiteľný
+výpis chýb. V~predmete PB111 sa na~tento účel doteraz využíval
+výučbový prekladač a~virtuálny stroj
+\texttt{tinycc}~\cite{matousek:tinycc}, ktorý však pokrýva len
+staršiu podmnožinu jazyka~C99 s~16-bitovou architektúrou. Hoci je
+výučba v~predmete PB111 prispôsobená začiatočníkom, domáce úlohy aj
+tak predstavujú pre~študentov značnú záťaž. Práve preto vznikol projekt \texttt{tiny}, ktorým sa táto
+bakalárska práca zaoberá. Projekt \texttt{tiny} je interpret
+jazyka~C, ktorý slúži ako verifikačná pomôcka pri~detekcii
+nedefinovaného správania v~študentských domácich úlohách. Interpret
+v~súčasnosti nepodporuje celý jazyk~C, ale iba malú podmnožinu,
+ktorej sa venuje predmet PB111.
+
+\section{Ciele práce}
+Hlavným cieľom tejto bakalárskej práce je navrhnúť a~implementovať
+interpret \texttt{tiny} pre podmnožinu štandardu jazyka~C23~\cite{iso:c23}
+používanú v~predmete PB111. Interpret má odhaľovať syntaktické, typové
+a~behové chyby vrátane nedefinovaného správania a~poskytovať študentom
+zrozumiteľné chybové hlásenia aj krokovací výpis výpočtu. Súčasťou
+cieľov je ručná implementácia všetkých fáz spracovania programu
+v~jazyku Python bez~externých závislostí tak, aby bol zdrojový kód
+čitateľný pre študentov po~prvom ročníku štúdia.
+
+Práca je rozdelená do~šiestich nadväzujúcich kapitol a~dvoch príloh.
+Kapitola~2 vymedzuje základnú terminológiu jazyka~C a~rozsah
+podporovanej podmnožiny. Kapitola~3 opisuje architektúru jednotlivých
+fáz spracovania programu a~návrh behového pamäťového modelu. Kapitola~4
+sa venuje samotnej implementácii interpreta a~kapitola~5 vyhodnocuje
+jeho správnosť, detekciu nedefinovaného správania a~výkonnosť.
+Kapitola~6 napokon zhŕňa dosiahnuté výsledky a~možnosti ďalšieho
+rozvoja.
+
+\section{Konvencie}
+Na~začiatku každej kapitoly je uvedený stručný prehľad jej hlavných
+bodov.
+
+Pri~odkazovaní na~súbory alebo adresáre, ktoré sú súčasťou
+\hyperref[ch:archive]{archívu s~implementáciou}, sa v~texte tejto
+práce používa nasledujúce značenie:
+
+\archfile{tiny/src/nodes.py}
+
+Tento príklad označuje súbor \texttt{nodes.py} v~adresári
+\texttt{tiny/src/} v~rámci priloženého archívu práce.
